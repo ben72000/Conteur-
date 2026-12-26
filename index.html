@@ -73,7 +73,7 @@ dialog header { position: sticky; top: 0; z-index: 1; background: var(--carte); 
 .perso .reglage { display: grid; grid-template-columns: 1.7fr 1fr; gap: 8px; margin-top: 8px; }
 select, input[type=text], input[type=password] { width: 100%; min-width: 0; min-height: 46px; border: 1px solid var(--trait); border-radius: 10px; background: var(--fond); padding: 0 12px; font-size: 16px; }
 .secondaire { border: 1px solid var(--trait); border-radius: 10px; padding: 0 14px; flex: none; }
-.contenu > button.secondaire { width: 100%; margin-top: 12px; }
+.contenu > button.secondaire, .contenu > div > button.secondaire { width: 100%; margin-top: 12px; }
 .danger { color: #b3261e; } @media (prefers-color-scheme: dark) { .danger { color: #ff9d94; } }
 label.champ { display: block; margin: 14px 0; } label.champ > span { display: block; margin-bottom: 6px; font-weight: 600; }
 label.radio { display: flex; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--trait); } label.radio input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }
@@ -116,6 +116,13 @@ input[type=range] { accent-color: var(--accent); }
 .passage { display: flex; align-items: baseline; gap: 10px; width: 100%; text-align: left; padding: 9px 0; font-size: 16px; } .part { flex: none; width: 46px; color: var(--doux); font-size: 14px; font-variant-numeric: tabular-nums; }
 input[type=search] { width: 100%; min-height: 46px; border: 1px solid var(--trait); border-radius: 10px; background: var(--fond); padding: 0 12px; font-size: 16px; } 
 #feuille { min-height: 50dvh; }
+
+textarea { width: 100%; border: 1px solid var(--trait); border-radius: 10px; background: var(--fond); color: inherit; padding: 10px 12px; font: 16px/1.4 system-ui, sans-serif; margin-bottom: 12px; }
+a { color: var(--accent); } button:disabled { opacity: .5; cursor: default; }
+.rappel { display: block; width: 100%; text-align: left; margin-top: 26px; padding: 14px 16px; border: 1px solid var(--accent); border-radius: 12px; } .rappel strong, .rappel .doux { display: block; }
+.principal.second { background: none; }
+.contenu > .principal, .contenu > div > .principal { margin-top: 14px; } .contenu .onglets { margin-top: 14px; } .contenu > div > .jauge + .doux { margin-top: 12px; }
+dialog #message { bottom: calc(20px + env(safe-area-inset-bottom)); }
 </style>
 </head>
 <body>
@@ -173,6 +180,7 @@ function el(nom, props = {}, ...enfants) {
 let t;
 function dire(texte, duree = 5000) { const m = $('#message'), f = $('#feuille'); (f.open ? f : document.body).append(m); m.textContent = texte; m.classList.add('vu'); clearTimeout(t); if (duree) t = setTimeout(() => m.classList.remove('vu'), duree); }
 function feuille(titre, contenu) {
+  $('#message').classList.remove('vu');
   const f = $('#feuille'); f.querySelector('h2').textContent = titre;
   f.querySelector('.contenu').replaceChildren(...[contenu].flat().filter(Boolean));
   if (!f.open) f.showModal(); f.scrollTop = 0;
@@ -218,7 +226,7 @@ async function effacerAudio(livre) {
 }
 async function effacerLivre(id) { await effacerAudio(id); try { localStorage.removeItem('conteur-position-' + id); } catch {} await faire('livres', 'readwrite', s => s.delete(id)); }
 
-const DEFAUTS = { moteur: 'appareil', vitesse: 1, jeu: 'naturel', region: 'francecentral', cle: '', taille: 19 };
+const DEFAUTS = { moteur: 'appareil', vitesse: 1, jeu: 'naturel', region: 'francecentral', cle: '', taille: 19, ia: 'mistral' };
 const reglages = { ...DEFAUTS };
 try { Object.assign(reglages, JSON.parse(localStorage.getItem('conteur') || '{}')); } catch {}
 const garderReglages = () => { try { localStorage.setItem('conteur', JSON.stringify(reglages)); } catch {} };
@@ -814,6 +822,8 @@ async function distribuer(livre, refaire = false) {
   if (!voix.length) return voix;
   const existe = id => voix.some(v => v.id === id);
   if (!d[NARRATEUR] || !existe(d[NARRATEUR].voix)) d[NARRATEUR] = { voix: voix[0].id, ton: 1 };
+  // un personnage disparu (renommé par l'IA, par exemple) libère sa voix
+  for (const k of Object.keys(d)) if (k !== NARRATEUR && !livre.personnages.some(p => p.nom === k)) delete d[k];
   const usage = {};
   const cle = (v, t) => v + '|' + t;
   for (const [k, x] of Object.entries(d)) if (existe(x.voix)) usage[cle(x.voix, x.ton)] = 1; else if (k !== NARRATEUR) delete d[k];
@@ -840,8 +850,8 @@ const { el, feuille, dire } = m1;
 const { reglages, garderReglages } = m2;
 const { moteurs, moteur } = m7;
 
-const VERSION = '1.3';
-function ouvrirReglages(change) {
+const VERSION = '1.4';
+function ouvrirReglages(change, sauvegarder) {
   const zone = el('div');
   const champ = (nom, cle, type, aide) => el('label', { className: 'champ' }, el('span', {}, nom),
     el('input', { type, value: reglages[cle], autocomplete: 'off', autocapitalize: 'off', onchange: e => { reglages[cle] = e.target.value.trim(); garderReglages(); moteurs.azure.oublier(); change(); } }), aide && el('p', { className: 'doux' }, aide));
@@ -860,6 +870,7 @@ function ouvrirReglages(change) {
       ...[['sobre', 'Sobre'], ['naturel', 'Naturel'], ['intense', 'Très expressif']].map(([v, n]) => el('option', { value: v, selected: v === reglages.jeu }, n)))),
     el('button', { className: 'secondaire', onclick: essayer }, 'Écouter un essai'),
     el('label', { className: 'champ' }, el('span', {}, 'Taille du texte'), taille),
+    el('button', { className: 'secondaire', onclick: sauvegarder }, 'Sauvegarder ou restaurer ma bibliothèque'),
     el('p', { className: 'doux' }, 'Conteur, version ' + VERSION)]);
 }
 function afficherActeurs() {
@@ -878,15 +889,220 @@ async function essayer() {
 
 return { VERSION, ouvrirReglages };
 })();
-// ===== js/ui/voix.js =====
+// ===== js/analyse/ia.js =====
 const m9 = (() => {
+// Relecture d'un livre par une IA : qui parle, et sur quel ton. L'IA ne touche jamais au texte, elle remplit seulement ces deux cases.
+const { TONS } = m3;
+
+const INCONNU = 'Voix non identifiée';
+const plat = s => s.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(?:le|la|les|l'|l’|un|une)\s*(?=\S{3})/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+// Une réplique = les phrases dites par la même personne dans un paragraphe
+function repliques(segs) {
+  const l = [];
+  segs.forEach((s, i) => {
+    if (!s.qui) return;
+    const d = l.at(-1);
+    if (d && d.p === s.p && d.qui === s.qui && !/^\s*[—–]/.test(s.t)) d.idx.push(i); else l.push({ p: s.p, qui: s.qui, idx: [i] });
+  });
+  return l;
+}
+function recompter(livre) {
+  const n = new Map();
+  for (const segs of livre.segments) for (const r of repliques(segs)) n.set(r.qui, (n.get(r.qui) || 0) + 1);
+  for (const p of livre.personnages) p.repliques = n.get(p.nom) || 0;
+  livre.personnages = livre.personnages.filter(p => p.repliques).sort((a, b) => b.repliques - a.repliques);
+}
+
+// Découpe un chapitre en morceaux que l'IA peut lire d'un coup
+function morceaux(segs, maxSignes = 9000, maxRepliques = 70) {
+  const liste = repliques(segs), num = new Map();
+  liste.forEach((r, n) => r.idx.forEach(i => num.set(i, n + 1)));
+  const l = []; let m = null, dernier = -1, p = -1;
+  segs.forEach((s, i) => {
+    if (s.p !== p) {
+      if (!m || m.texte.length > maxSignes || m.nums.length >= maxRepliques) { m = { texte: '', nums: [], avant: m ? m.texte.slice(-700) : '' }; l.push(m); }
+      else m.texte += '\n';
+      p = s.p; dernier = -1;
+    }
+    const n = num.get(i);
+    if (n && n !== dernier) { m.texte += `[${n}] `; if (m.nums.at(-1) !== n) m.nums.push(n); }
+    dernier = n || -1; m.texte += s.t;
+  });
+  return { liste, parts: l.filter(x => x.nums.length) };
+}
+
+function demande(livre, c, part) {
+  const connus = livre.personnages.filter(p => p.nom !== INCONNU).slice(0, 40).map(p => `${p.nom} (${p.genre})`).join(', ');
+  return `Tu prépares la lecture à voix haute d'un roman : « ${livre.titre} »${livre.auteur ? ' de ' + livre.auteur : ''}, ${livre.chapitres[c].titre}.
+Chaque réplique est précédée d'un numéro entre crochets. Pour chaque numéro, dis QUI parle et sur QUEL TON.
+
+Règles :
+- Comprends la scène entière : incises, alternance des répliques, personne interpellée (elle n'est pas celle qui parle), sous-entendus, ironie, émotion du moment.
+- Personnages déjà repérés, à corriger si besoin : ${connus || 'aucun'}. Reprends exactement le même nom pour la même personne, même si le texte l'appelle autrement. Ajoute les personnages manquants.
+- Le narrateur qui dit « je » et parle dans la scène s'appelle "Moi (je)". Si c'est une citation ou un mot entre guillemets que personne ne prononce, réponds "Narrateur". Si c'est vraiment impossible à savoir, réponds "Inconnu".
+- Tons permis, et aucun autre : neutre, ${Object.keys(TONS).join(', ')}. (anime = avec entrain, vif = vivement, soupir = avec lassitude.) L'ironie se note rire. Garde « neutre » quand rien n'indique une émotion : la plupart des répliques ordinaires sont neutres.
+
+Réponds uniquement avec cet objet JSON, sans commentaire :
+{"chapitre":${c + 1},"personnages":[{"nom":"Marie","genre":"f"}],"repliques":[[1,"Marie","colere"],[2,"Paul","neutre"]]}
+"genre" vaut "f" ou "m". "repliques" contient une ligne pour chacun de ces ${part.nums.length} numéros : ${part.nums[0]} à ${part.nums.at(-1)}.
+${part.avant ? `\nJuste avant (pour le contexte, ne pas traiter) :\n${part.avant.replace(/\[\d+\] /g, '')}\n` : ''}
+Texte :
+${part.texte}`;
+}
+
+function lireReponse(texte) {
+  const a = texte.indexOf('{'), b = texte.lastIndexOf('}');
+  if (a < 0 || b < a) throw new Error('La réponse ne contient pas de résultat lisible.');
+  let r;
+  try { r = JSON.parse(texte.slice(a, b + 1).replace(/[\u201c\u201d]/g, '"')); }
+  catch { try { r = JSON.parse(texte.slice(a, b + 1)); } catch { throw new Error('La réponse est incomplète ou mal formée.'); } }
+  if (!Array.isArray(r.repliques)) throw new Error('La réponse ne contient pas les répliques.');
+  return r;
+}
+
+// Applique une réponse. Tout ce qui n'est pas reconnu est ignoré ; les corrections faites à la main sont respectées.
+function appliquer(livre, c, liste, reponse) {
+  const segs = livre.segments[c], genres = new Map();
+  for (const p of Array.isArray(reponse.personnages) ? reponse.personnages : []) if (typeof p?.nom === 'string' && /^[fm]$/.test(p.genre)) genres.set(plat(p.nom), p.genre);
+  const trouver = nom => {
+    const k = plat(nom);
+    if (!k) return null;
+    let p = livre.personnages.find(p => plat(p.nom) === k);
+    if (!p) { p = { nom: nom.trim()[0].toUpperCase() + nom.trim().slice(1), genre: genres.get(k) || 'm', repliques: 0 }; livre.personnages.push(p); }
+    else if (genres.has(k) && !p.main && p.genre !== genres.get(k)) {
+      p.genre = genres.get(k);
+      for (const d of Object.values(livre.voix || {})) if (d[p.nom] && !d[p.nom].main) delete d[p.nom];
+    }
+    return p.nom;
+  };
+  const faits = new Set();
+  for (const ligne of reponse.repliques) {
+    if (!Array.isArray(ligne)) continue;
+    const [n, qui, ton] = ligne, r = liste[n - 1];
+    if (!r || typeof qui !== 'string' || qui.length > 60 || faits.has(n)) continue;
+    const nom = /^narrat/i.test(qui) ? null : /^(?:inconnu|voix non)/i.test(qui) ? INCONNU : trouver(qui);
+    if (nom === null && !/^narrat/i.test(qui)) continue;
+    faits.add(n);
+    if (nom === INCONNU && !livre.personnages.some(p => p.nom === INCONNU)) livre.personnages.push({ nom: INCONNU, genre: 'm', repliques: 0 });
+    const t = nom && Object.hasOwn(TONS, ton) ? ton : null;
+    for (const i of r.idx) if (!segs[i].main) { segs[i].qui = nom; segs[i].ton = t; }
+  }
+  // Le narrateur suit discrètement le ton de la réplique qu'il commente
+  const parP = new Map();
+  for (const s of segs) if (s.qui) parP.set(s.p, parP.has(s.p) && parP.get(s.p) !== s.ton ? null : s.ton);
+  for (const s of segs) if (!s.qui) s.ton = parP.get(s.p) || null;
+  return faits.size;
+}
+
+return { INCONNU, repliques, recompter, morceaux, demande, lireReponse, appliquer };
+})();
+// ===== js/analyse/services.js =====
+const m10 = (() => {
+// Les services d'IA gratuits, appelés directement depuis le téléphone avec TA clé.
+const { reglages } = m2;
+const SERVICES = {
+  mistral: { nom: 'Mistral', ou: 'console.mistral.ai', pause: 1300, modeles: ['mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest'],
+    aide: 'IA française. Son mode gratuit ne demande pas de carte bancaire.' },
+  gemini: { nom: 'Gemini', ou: 'aistudio.google.com', pause: 6500, modeles: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'],
+    aide: 'IA de Google. Ses conditions réservent l’accès gratuit à un usage professionnel ou de développement : à toi de voir si cela te convient.' },
+};
+const attendre = (ms, signal) => new Promise((ok, ko) => { const t = setTimeout(ok, ms); signal?.addEventListener('abort', () => { clearTimeout(t); ko(new DOMException('', 'AbortError')); }, { once: true }); });
+const exclus = new Set(), dernier = {};
+
+async function interroger(texte, signal) {
+  const id = reglages.ia, s = SERVICES[id], cle = reglages.clesIA?.[id];
+  if (!cle) throw new Error(`Ajoute d’abord ta clé ${s.nom}.`);
+  for (let essai = 0; ; essai++) {
+    const modele = s.modeles.find(m => !exclus.has(m));
+    if (!modele) { exclus.clear(); throw new Error(`Aucun modèle ${s.nom} n’est accessible avec cette clé.`); }
+    await attendre(Math.max(0, (dernier[id] || 0) + s.pause - Date.now()), signal); dernier[id] = Date.now();
+    let r;
+    try {
+      r = await (id === 'mistral'
+        ? fetch('https://api.mistral.ai/v1/chat/completions', { method: 'POST', signal, headers: { Authorization: 'Bearer ' + cle, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: modele, temperature: .1, response_format: { type: 'json_object' }, messages: [{ role: 'user', content: texte }] }) })
+        : fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modele}:generateContent`, { method: 'POST', signal, headers: { 'x-goog-api-key': cle, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: texte }] }], generationConfig: { responseMimeType: 'application/json', temperature: .1 } }) }));
+    } catch (e) { if (e.name === 'AbortError') throw e; throw new Error(`${s.nom} est injoignable. Vérifie ta connexion, puis reprends.`); }
+    if (r.ok) {
+      const j = await r.json(), x = id === 'mistral' ? j.choices?.[0]?.message?.content : j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
+      return Array.isArray(x) ? x.map(p => p.text || '').join('') : x || '';
+    }
+    const detail = await r.text().catch(() => '');
+    if (r.status === 429) {
+      if (essai >= 4) throw new Error(`La limite gratuite de ${s.nom} est atteinte. Reprends plus tard : ce qui est déjà analysé est gardé.`);
+      await attendre(Math.min(60, +r.headers.get('retry-after') || 12 * (essai + 1)) * 1000, signal); continue;
+    }
+    if (r.status >= 500 && essai < 3) { await attendre(4000 * (essai + 1), signal); continue; }
+    if (r.status === 401 || /api.?key/i.test(detail)) throw new Error(`${s.nom} refuse cette clé. Vérifie qu’elle est complète.`);
+    if ([400, 403, 404, 422].includes(r.status) && /model|tier|subscription/i.test(detail)) { exclus.add(modele); continue; }
+    throw new Error(`${s.nom} a répondu par une erreur ${r.status}.`);
+  }
+}
+
+return { SERVICES, interroger };
+})();
+// ===== js/analyse/relecture.js =====
+const m11 = (() => {
+// Fait relire les chapitres un par un, en commençant par celui qu'on écoute. Chaque chapitre terminé est enregistré.
+const { garderLivre } = m2;
+const { distribuer } = m7;
+const { morceaux, demande, lireReponse, appliquer, recompter } = m9;
+const { interroger } = m10;
+
+const travail = { livre: null, chapitre: -1, part: 0, message: '', suivre: () => {} };
+let arret = null;
+const relus = b => Object.keys(b.ia || {}).length;
+function arreter(id) { if (!id || travail.livre?.id === id) { arret?.abort(); travail.livre = null; } }
+
+async function terminer(livre, c) {
+  (livre.ia ||= {})[c] = 1;
+  recompter(livre); await distribuer(livre); await garderLivre(livre);
+}
+async function relire(livre, chapitres, change) {
+  arreter();
+  const moi = arret = new AbortController(), { signal } = moi;
+  Object.assign(travail, { livre, message: '', part: 0 });
+  let verrou; try { verrou = await navigator.wakeLock?.request('screen'); } catch {}
+  let n = 0, erreur = null;
+  try {
+    for (const c of chapitres) {
+      if (signal.aborted) break;
+      Object.assign(travail, { chapitre: c, part: 0 }); travail.suivre();
+      const { liste, parts } = morceaux(livre.segments[c]);
+      for (let k = 0; k < parts.length; k++) {
+        for (let essai = 0; ; essai++) {
+          try {
+            const r = lireReponse(await interroger(demande(livre, c, parts[k]), signal));
+            if (signal.aborted) throw new DOMException('', 'AbortError');
+            if (appliquer(livre, c, liste, r) < parts[k].nums.length * .6) throw new Error('L’IA a oublié trop de répliques. Réessaie dans un moment.');
+            break;
+          } catch (e) { if (signal.aborted || essai || !/réponse|oublié/.test(e.message)) throw e; }
+        }
+        travail.part = (k + 1) / parts.length; travail.suivre();
+      }
+      await terminer(livre, c); n++; change(c);
+    }
+  } catch (e) { if (!signal.aborted) erreur = e; }
+  verrou?.release?.().catch?.(() => {});
+  if (arret === moi) { travail.livre = null; travail.message = erreur?.message || ''; travail.suivre(); }
+  if (erreur) throw erreur;
+  return signal.aborted ? -1 : n;
+}
+
+return { travail, relus, arreter, terminer, relire };
+})();
+// ===== js/ui/voix.js =====
+const m12 = (() => {
 // Feuille « Voix » : la distribution des rôles
 const { el, feuille, dire, couleur, pastille, fermer } = m1;
 const { garderLivre } = m2;
 const { TONS: JEUX } = m3;
+const { relus } = m11;
 const { NARRATEUR, distribuer, moteur } = m7;
 
-async function ouvrirVoix(livre, lecteur, change, reglages) {
+async function ouvrirVoix(livre, lecteur, change, reglages, ia) {
   lecteur.arreter();
   const voix = await distribuer(livre), m = moteur(), d = livre.voix[m.roles];
   if (!voix.length) return feuille('Voix', [el('p', {}, 'Aucune voix française n’est disponible ici. Ajoutes-en une dans les réglages du téléphone, ou choisis les voix neuronales dans les réglages de Conteur.')]);
@@ -903,12 +1119,12 @@ async function ouvrirVoix(livre, lecteur, change, reglages) {
       el('div', { className: 'ligne' }, pastille(couleur(livre, nom)), el('strong', {}, affiche),
         el('span', { className: 'doux' }, nb ? `${nb} réplique${nb > 1 ? 's' : ''}` : ''), el('button', { className: 'secondaire', 'aria-label': `Écouter la voix de ${affiche}`, onclick: () => ecouter(nom) }, 'Écouter')),
       el('div', { className: 'reglage' },
-        el('select', { 'aria-label': `Voix de ${affiche}`, onchange: e => { d[nom].voix = e.target.value; garder(); const h = e.target.nextElementSibling; h.disabled = !!voix.find(v => v.id === e.target.value)?.acteur; if (h.disabled) { h.value = 1; d[nom].ton = 1; } } },
+        el('select', { 'aria-label': `Voix de ${affiche}`, onchange: e => { d[nom].voix = e.target.value; d[nom].main = true; garder(); const h = e.target.nextElementSibling; h.disabled = !!voix.find(v => v.id === e.target.value)?.acteur; if (h.disabled) { h.value = 1; d[nom].ton = 1; } } },
           ...voix.map(v => el('option', { value: v.id, selected: v.id === d[nom].voix }, `${v.nom} (${v.genre === 'f' ? 'femme' : 'homme'})`))),
-        el('select', { 'aria-label': `Hauteur de ${affiche}`, disabled: !!voix.find(v => v.id === d[nom].voix)?.acteur, onchange: e => { d[nom].ton = +e.target.value; garder(); } },
+        el('select', { 'aria-label': `Hauteur de ${affiche}`, disabled: !!voix.find(v => v.id === d[nom].voix)?.acteur, onchange: e => { d[nom].ton = +e.target.value; d[nom].main = true; garder(); } },
           ...TONS.map(([t, n]) => el('option', { value: t, selected: t === d[nom].ton }, n)))),
       genre && el('button', { className: 'lien', onclick: async () => {
-        const p = livre.personnages.find(p => p.nom === nom); p.genre = p.genre === 'f' ? 'm' : 'f'; delete d[nom]; await distribuer(livre); change(); ouvrirVoix(livre, lecteur, change, reglages);
+        const p = livre.personnages.find(p => p.nom === nom); p.genre = p.genre === 'f' ? 'm' : 'f'; p.main = true; delete d[nom]; await distribuer(livre); change(); ouvrirVoix(livre, lecteur, change, reglages, ia);
       } }, genre === 'f' ? 'C’est un homme' : 'C’est une femme'));
   };
   const hors = m.id !== 'azure' ? null : el('button', { className: 'secondaire', onclick: async e => {
@@ -919,8 +1135,9 @@ async function ouvrirVoix(livre, lecteur, change, reglages) {
       b.textContent = 'Chapitre disponible hors connexion';
     } catch (x) { b.disabled = false; b.textContent = 'Garder ce chapitre hors connexion'; dire(x.message); }
   } }, 'Garder ce chapitre hors connexion');
-  feuille('Voix', [el('button', { className: 'choix', onclick: reglages }, 'Type de voix : ' + m.nom, el('span', { className: 'lien', style: 'margin-left:auto' }, 'Changer')), hors, ligne(NARRATEUR, 'Narrateur'), ...livre.personnages.map(p => ligne(p.nom, p.nom, p.repliques, p.genre)),
-    el('button', { className: 'secondaire', onclick: async () => { await distribuer(livre, true); change(); ouvrirVoix(livre, lecteur, change, reglages); } }, 'Redistribuer toutes les voix')]);
+  feuille('Voix', [el('button', { className: 'choix', onclick: reglages }, 'Type de voix : ' + m.nom, el('span', { className: 'lien', style: 'margin-left:auto' }, 'Changer')),
+    el('button', { className: 'choix', onclick: ia }, `Analyse par IA : ${relus(livre)} chapitre${relus(livre) > 1 ? 's' : ''} sur ${livre.chapitres.length}`, el('span', { className: 'lien', style: 'margin-left:auto' }, 'Ouvrir')), hors, ligne(NARRATEUR, 'Narrateur'), ...livre.personnages.map(p => ligne(p.nom, p.nom, p.repliques, p.genre)),
+    el('button', { className: 'secondaire', onclick: async () => { await distribuer(livre, true); change(); ouvrirVoix(livre, lecteur, change, reglages, ia); } }, 'Redistribuer toutes les voix')]);
 }
 
 // Corriger qui dit la phrase en cours (toute la réplique du même paragraphe suit)
@@ -932,14 +1149,14 @@ function corriger(livre, lecteur, change) {
     const avant = s.qui;
     if (qui && !livre.personnages.some(p => p.nom === qui)) livre.personnages.push({ nom: qui, genre: 'f', repliques: 0 });
     for (const pas of [-1, 1]) for (let k = pas < 0 ? i : i + 1; segs[k]?.p === s.p; k += pas) {
-      if (segs[k].qui === avant && (avant || k === i)) segs[k].qui = qui; else if (!avant) break;
+      if (segs[k].qui === avant && (avant || k === i)) { segs[k].qui = qui; segs[k].main = true; } else if (!avant) break;
     }
     for (const [n, x] of [[avant, -1], [qui, 1]]) { const p = livre.personnages.find(p => p.nom === n); if (p) p.repliques = Math.max(0, p.repliques + x); }
     await distribuer(livre); change(); fermer();
   };
   const option = (nom, affiche) => el('button', { className: 'choix', 'aria-current': String((s.qui || null) === nom), onclick: () => mettre(nom) }, pastille(couleur(livre, nom)), affiche);
   const ton = el('select', { onchange: async e => {
-    for (const x of segs) if (x.p === s.p && x.qui === s.qui) x.ton = e.target.value || null;
+    for (const x of segs) if (x.p === s.p && x.qui === s.qui) { x.ton = e.target.value || null; x.main = true; }
     await garderLivre(livre); change();
   } }, ...[['', 'Neutre'], ...Object.entries(JEUX)].map(([v, n]) => el('option', { value: v, selected: v === (s.ton || '') }, n[0].toUpperCase() + n.slice(1))));
   const nouveau = el('input', { type: 'text', placeholder: 'Autre personnage', 'aria-label': 'Nom du nouveau personnage' });
@@ -950,7 +1167,7 @@ function corriger(livre, lecteur, change) {
 return { ouvrirVoix, corriger };
 })();
 // ===== js/livre/zip.js =====
-const m10 = (() => {
+const m13 = (() => {
 // Lecteur ZIP minimal (un ePub est un ZIP). Aucune bibliothèque externe.
 async function ouvrirZip(buffer) {
   const v = new DataView(buffer), octets = new Uint8Array(buffer);
@@ -998,9 +1215,9 @@ async function ouvrirZip(buffer) {
 return { ouvrirZip };
 })();
 // ===== js/livre/epub.js =====
-const m11 = (() => {
+const m14 = (() => {
 // ePub -> { titre, auteur, langue, couverture, chapitres: [{ titre, paras: [texte] }] }
-const { ouvrirZip } = m10;
+const { ouvrirZip } = m13;
 
 const xml = s => new DOMParser().parseFromString(s, 'application/xml');
 const tous = (n, nom) => [...n.getElementsByTagNameNS('*', nom)];
@@ -1141,7 +1358,7 @@ function lireTexte(txt, nom) {
 return { lireEpub, lireTexte };
 })();
 // ===== js/livre/demo.js =====
-const m12 = (() => {
+const m15 = (() => {
 // Petit texte original, pour essayer les voix sans importer de livre.
 const DEMO = `Chapitre 1 : Le phare
 La pluie tombait depuis trois jours quand Marie poussa la porte du phare. Une lampe brûlait encore au fond de la pièce.
@@ -1169,7 +1386,7 @@ Le gardien éclata de rire. Il posa sa lanterne contre la vitre, et la petite fl
 return { DEMO };
 })();
 // ===== js/progression.js =====
-const m13 = (() => {
+const m16 = (() => {
 // Progression : ce qui a été écouté dans chaque chapitre, marque-pages, durées. Gardé séparément du livre.
 const { garderPosition, lirePosition, reglages } = m2;
 
@@ -1210,17 +1427,19 @@ function versPart(b, c, i) {
   const p = poids(b), total = p.reduce((a, x) => a + x, 0);
   return total ? (p.slice(0, c).reduce((a, x) => a + x, 0) + signes(b.segments[c].slice(0, i))) / total : 0;
 }
+// Reconnaît un livre à son titre et à son auteur
+const cleTitre = b => (b.titre + '|' + (b.auteur || '')).toLowerCase().normalize('NFD').replace(/[^a-z0-9|]/g, '');
 
-return { poids, minutes, duree, chargerPosition, paragraphe, garder, avancement, reste, fini, chapitresLus, versEndroit, versPart };
+return { poids, minutes, duree, chargerPosition, paragraphe, garder, avancement, reste, fini, chapitresLus, versEndroit, versPart, cleTitre };
 })();
 // ===== js/ui/bibliotheque.js =====
-const m14 = (() => {
+const m17 = (() => {
 // L'accueil : livre en cours, étagères, et titres gardés en mémoire même sans le fichier
 const { $, el, feuille, fermer } = m1;
-const { livres, garderLivre, effacerLivre, effacerAudio } = m2;
-const { chargerPosition, avancement, reste, duree, fini, chapitresLus } = m13;
+const { livres, garderLivre, effacerLivre, effacerAudio, reglages } = m2;
+const { arreter } = m11;
+const { chargerPosition, avancement, reste, duree, fini, chapitresLus } = m16;
 
-const cleTitre = b => (b.titre + '|' + (b.auteur || '')).toLowerCase().normalize('NFD').replace(/[^a-z0-9|]/g, '');
 const pct = b => Math.round(avancement(b) * 100);
 
 function couv(b, grande) {
@@ -1237,12 +1456,12 @@ const etat = b => {
   return avancement(b) ? `${pct(b)} %, chapitre ${b.position.c + 1} sur ${n}, encore ${duree(reste(b))}` : `${n} chapitre${n > 1 ? 's' : ''}, ${duree(reste(b))}`;
 };
 
-async function afficherLivres({ ouvrir, ecouter, choisirFichier }) {
+async function afficherLivres({ ouvrir, ecouter, choisirFichier, sauvegarder }) {
   const l = await livres();
   for (const b of l) chargerPosition(b);
   const vu = b => b.position.vu || b.vu || 0;
   l.sort((a, b) => vu(b) - vu(a));
-  const refaire = () => afficherLivres({ ouvrir, ecouter, choisirFichier });
+  const refaire = () => afficherLivres({ ouvrir, ecouter, choisirFichier, sauvegarder });
   const options = b => el('button', { className: 'lien', 'aria-label': `Options pour ${b.titre}`, onclick: () => menu(b, refaire) }, 'Options');
   const ligne = b => el('div', { className: 'livre' + (b.archive ? ' archive' : '') },
     el('button', { className: 'ouvrir', onclick: () => b.archive ? feuille('Reprendre ce livre', [el('p', {}, `Ajoute à nouveau le fichier de « ${b.titre} » : Conteur le reconnaîtra et reprendra au chapitre ${b.position.c + 1}.`),
@@ -1261,6 +1480,7 @@ async function afficherLivres({ ouvrir, ecouter, choisirFichier }) {
     etagere('À commencer', autres.filter(b => !commence(b))),
     etagere('Terminés', autres.filter(fini)),
     etagere('Gardés en mémoire', l.filter(b => b.archive)),
+    l.some(b => b.id !== 'demo') && Date.now() - (reglages.sauvegarde || 0) > 14 * 864e5 && el('button', { className: 'rappel', onclick: sauvegarder }, el('strong', {}, 'Mets ta bibliothèque à l’abri'), el('span', { className: 'doux' }, reglages.sauvegarde ? 'Ta dernière sauvegarde a plus de deux semaines.' : 'Garde une copie de tes livres et de ta progression dans iCloud.')),
     !l.length && el('p', { className: 'vide' }, 'Ajoute un ePub sans DRM : Conteur repère les dialogues et donne une voix à chaque personnage. Le livre reste sur ton appareil.'),
   ].filter(Boolean));
   $('#zone-import').classList.toggle('second', !!une);
@@ -1268,24 +1488,24 @@ async function afficherLivres({ ouvrir, ecouter, choisirFichier }) {
 }
 
 function menu(b, refaire) {
-  const agir = f => async () => { await f(); fermer(); refaire(); };
+  const agir = f => async () => { arreter(b.id); await f(); fermer(); refaire(); };
   feuille(b.titre, [
     !b.archive && el('button', { className: 'choix colonne', onclick: agir(async () => {
       const archive = { part: avancement(b), lus: chapitresLus(b) };
       await effacerAudio(b.id);
-      await garderLivre({ id: b.id, titre: b.titre, auteur: b.auteur, langue: b.langue, couverture: b.couverture, vu: b.vu, chapitres: b.chapitres, voix: b.voix, genres: Object.fromEntries(b.personnages.map(p => [p.nom, p.genre])), position: b.position, archive });
+      await garderLivre({ id: b.id, titre: b.titre, auteur: b.auteur, langue: b.langue, couverture: b.couverture, vu: b.vu, analyse: b.analyse, chapitres: b.chapitres, voix: b.voix, genres: Object.fromEntries(b.personnages.map(p => [p.nom, p.genre])), position: b.position, archive });
     }) }, el('strong', {}, 'Libérer la place'), el('span', { className: 'doux' }, 'Efface le texte et le son. Le titre, la progression, les marque-pages et les voix restent en mémoire.')),
     el('button', { className: 'choix colonne danger', onclick: () => feuille('Tout effacer ?', [el('p', {}, `« ${b.titre} » et sa progression seront oubliés définitivement.`),
       el('button', { className: 'secondaire danger', onclick: agir(() => effacerLivre(b.id)) }, 'Tout effacer')]) }, el('strong', {}, 'Tout effacer'), el('span', { className: 'doux' }, 'Oublie aussi le titre et la progression.'))]);
 }
 
-return { cleTitre, afficherLivres };
+return { afficherLivres };
 })();
 // ===== js/ui/parcours.js =====
-const m15 = (() => {
+const m18 = (() => {
 // « Parcourir » : aller n'importe où dans le livre (chapitres, passages, recherche, marque-pages)
 const { el, feuille, fermer, couleur, pastille } = m1;
-const { poids, minutes, duree, versEndroit, versPart, avancement, garder, paragraphe } = m13;
+const { poids, minutes, duree, versEndroit, versPart, avancement, garder, paragraphe } = m16;
 
 const plat = s => s.toLowerCase().replace(/’/g, "'").replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const extrait = (s, n = 90) => { const t = s.replace(/^[\s—–]+/, '').trim(); return t.length > n ? t.slice(0, t.lastIndexOf(' ', n)) + '…' : t; };
@@ -1369,8 +1589,175 @@ function ouvrirParcours(livre, lecteur, aller) {
 
 return { ouvrirParcours };
 })();
+// ===== js/ui/ia.js =====
+const m19 = (() => {
+// Feuille « Analyse par IA »
+const { el, feuille, dire } = m1;
+const { reglages, garderReglages } = m2;
+const { SERVICES } = m10;
+const { travail, relire, relus, arreter, terminer } = m11;
+const { morceaux, demande, lireReponse, appliquer } = m9;
+
+function ouvrirIA(livre, lecteur, change) {
+  const zone = el('div'), n = livre.chapitres.length, c = lecteur.chapitre;
+  const lancer = liste => {
+    relire(livre, liste, change).then(k => { if (k > 0) dire(k > 1 ? `Analyse terminée : ${k} chapitres relus par l’IA.` : 'Chapitre relu par l’IA.'); }).catch(e => dire(e.message, 9000)).finally(afficher);
+    afficher();
+  };
+  const service = () => {
+    const id = reglages.ia, s = SERVICES[id], cle = reglages.clesIA?.[id] || '';
+    const occupe = travail.livre === livre, restants = [...Array(n).keys()].map(k => (c + k) % n).filter(k => !livre.ia?.[k]);
+    if (occupe) return [
+      el('p', { role: 'status' }, `Lecture du chapitre « ${livre.chapitres[travail.chapitre]?.titre || ''} »…`),
+      el('span', { className: 'jauge' }, el('i', { style: `width:${(relus(livre) + travail.part) / n * 100}%` })),
+      el('p', { className: 'doux' }, 'Tu peux fermer ce panneau et écouter. Garde Conteur ouvert : chaque chapitre terminé est enregistré.'),
+      el('button', { className: 'secondaire', onclick: () => { arreter(); afficher(); } }, 'Mettre en pause')];
+    return [
+      el('label', { className: 'champ' }, el('span', {}, `Clé ${s.nom}`), el('input', { type: 'password', value: cle, autocomplete: 'off', autocapitalize: 'off', onchange: e => { (reglages.clesIA ||= {})[id] = e.target.value.trim(); garderReglages(); afficher(); } }),
+        el('p', { className: 'doux' }, `${s.aide} Crée ta clé sur `, el('a', { href: 'https://' + s.ou, target: '_blank', rel: 'noopener' }, s.ou), ', puis colle-la ici. Elle reste sur cet appareil.')),
+      restants.length ? el('button', { className: 'principal', disabled: !cle, onclick: () => lancer(restants) }, relus(livre) ? `Continuer (${restants.length} restant${restants.length > 1 ? 's' : ''})` : 'Analyser tout le livre') : el('p', {}, 'Tout le livre a été relu par l’IA.'),
+      el('button', { className: 'secondaire', disabled: !cle, onclick: () => lancer([c]) }, livre.ia?.[c] ? 'Relire à nouveau ce chapitre' : 'Seulement ce chapitre')];
+  };
+  const main = () => {
+    const { liste, parts } = morceaux(livre.segments[c], 1e9, 1e9);
+    if (!parts.length) return [el('p', {}, 'Ce chapitre ne contient pas de dialogue : rien à analyser.')];
+    const reponse = el('textarea', { rows: 5, placeholder: 'Colle ici la réponse de l’IA', 'aria-label': 'Réponse de l’IA' });
+    return [el('p', {}, `Sans clé ni compte à créer dans Conteur, pour le chapitre « ${livre.chapitres[c].titre} » :`),
+      el('button', { className: 'secondaire', onclick: async e => {
+        try { await navigator.clipboard.writeText(demande(livre, c, parts[0])); e.target.textContent = 'Demande copiée'; } catch { dire('La copie est bloquée par le navigateur.'); }
+      } }, '1. Copier la demande'),
+      el('p', { className: 'doux' }, '2. Colle-la dans Claude, Le Chat ou un autre assistant, puis copie toute sa réponse.'), reponse,
+      el('button', { className: 'principal', onclick: async () => {
+        try {
+          const r = lireReponse(reponse.value);
+          if (r.chapitre && r.chapitre !== c + 1) throw new Error(`Cette réponse concerne le chapitre ${r.chapitre}, pas celui-ci.`);
+          const k = appliquer(livre, c, liste, r);
+          if (!k) throw new Error('Aucune réplique reconnue dans cette réponse.');
+          await terminer(livre, c); change(c); afficher(); dire(`${k} réplique${k > 1 ? 's' : ''} mise${k > 1 ? 's' : ''} à jour sur ${liste.length}.`);
+        } catch (e) { dire(e.message, 8000); }
+      } }, '3. Appliquer la réponse')];
+  };
+  const afficher = () => {
+    if (!zone.isConnected && zone.childElementCount) return;
+    const choix = [['mistral', 'Mistral'], ['gemini', 'Gemini'], ['main', 'Copier-coller']];
+    zone.replaceChildren(
+      el('p', {}, 'L’IA lit la scène entière pour comprendre qui parle et sur quel ton, même quand ce n’est pas écrit. Le texte du livre lui est envoyé.'),
+      el('p', { className: 'doux' }, `${relus(livre)} chapitre${relus(livre) > 1 ? 's' : ''} sur ${n} relu${relus(livre) > 1 ? 's' : ''}. Tes corrections à la main sont conservées.`),
+      travail.livre === livre ? '' : el('div', { className: 'onglets', role: 'group', 'aria-label': 'Service d’IA' }, ...choix.map(([k, nom]) => el('button', { 'aria-pressed': String(reglages.ia === k), onclick: () => { reglages.ia = k; garderReglages(); afficher(); } }, nom))),
+      ...(reglages.ia === 'main' && travail.livre !== livre ? main() : service()));
+  };
+  travail.suivre = afficher;
+  afficher();
+  feuille('Analyse par IA', zone);
+}
+
+return { ouvrirIA };
+})();
+// ===== js/sauvegarde.js =====
+const m20 = (() => {
+// Sauvegarde : livres, progression, marque-pages, voix, corrections et analyses. Ni les clés, ni l'audio.
+const { livres, garderLivre, garderPosition, reglages, garderReglages } = m2;
+const { chargerPosition, garder, cleTitre } = m16;
+
+const vers64 = async b => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => ko(r.error); r.readAsDataURL(b); });
+const de64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const flux = async (donnees, t) => new Uint8Array(await new Response(new Blob([donnees]).stream().pipeThrough(t)).arrayBuffer());
+const PREFERENCES = ['moteur', 'vitesse', 'jeu', 'region', 'taille', 'ia'];
+
+async function preparer() {
+  const l = await livres(), contenu = [];
+  for (const b of l) { chargerPosition(b); contenu.push({ ...b, couverture: b.couverture ? { type: b.couverture.type, b64: await vers64(b.couverture) } : null }); }
+  const json = JSON.stringify({ livres: contenu, reglages: Object.fromEntries(PREFERENCES.map(k => [k, reglages[k]])) });
+  const donnees = await vers64(new Blob([await flux(json, new CompressionStream('gzip'))]));
+  const date = new Date(), jour = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(x => String(x).padStart(2, '0')).join('-');
+  const texte = JSON.stringify({ app: 'conteur', format: 1, date: date.toISOString(), titres: l.map(b => b.titre), donnees });
+  return { fichier: new File([texte], `Conteur sauvegarde ${jour}.json`, { type: 'application/json' }), nombre: l.length };
+}
+async function enregistrer(fichier) {
+  if (navigator.canShare?.({ files: [fichier] })) await navigator.share({ files: [fichier] });
+  else { const a = document.createElement('a'); a.href = URL.createObjectURL(fichier); a.download = fichier.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+  reglages.sauvegarde = Date.now(); garderReglages();
+}
+const valide = b => b && typeof b.id === 'string' && typeof b.titre === 'string' && Array.isArray(b.chapitres) && b.position && (b.archive || (Array.isArray(b.segments) && b.segments.length === b.chapitres.length && b.segments.every(s => Array.isArray(s) && s.every(x => typeof x.t === 'string')) && Array.isArray(b.personnages)));
+
+async function lire(fichier) {
+  let s;
+  try { s = JSON.parse(await fichier.text()); } catch { throw new Error('Ce fichier n’est pas une sauvegarde de Conteur.'); }
+  if (s?.app !== 'conteur') throw new Error('Ce fichier n’est pas une sauvegarde de Conteur.');
+  if (s.format !== 1) throw new Error('Cette sauvegarde vient d’une version plus récente de Conteur.');
+  let c;
+  try { c = JSON.parse(new TextDecoder().decode(await flux(de64(s.donnees), new DecompressionStream('gzip')))); } catch { throw new Error('Cette sauvegarde est abîmée.'); }
+  if (!Array.isArray(c.livres) || !c.livres.every(valide)) throw new Error('Cette sauvegarde est abîmée.');
+  return { date: new Date(s.date), ...c };
+}
+
+// Fusionne sans jamais faire reculer : on garde le plus avancé des deux
+function fusionner(ici, sauve) {
+  const a = ici.position, b = sauve.position, recent = (b.vu || 0) > (a.vu || 0) ? b : a, lus = { ...a.lus };
+  for (const [c, x] of Object.entries(b.lus || {})) lus[c] = Math.max(lus[c] || 0, x);
+  const signets = [...(a.signets || [])];
+  for (const s of b.signets || []) if (!signets.some(x => x.c === s.c && x.i === s.i)) signets.push(s);
+  return { ...recent, lus, signets };
+}
+async function restaurer(s) {
+  const presents = await livres(); let ajoutes = 0, fusionnes = 0;
+  for (const x of s.livres) {
+    const b = { ...x, couverture: x.couverture ? new Blob([de64(x.couverture.b64)], { type: /^image\/[\w.+-]+$/.test(x.couverture.type) ? x.couverture.type : 'image/jpeg' }) : null };
+    const deja = presents.find(p => cleTitre(p) === cleTitre(b));
+    if (!deja) { if (presents.some(p => p.id === b.id)) b.id += '-r'; await garderLivre(b); garderPosition(b.id, b.position); ajoutes++; continue; }
+    chargerPosition(deja);
+    const position = fusionner(deja, b), memeTexte = deja.segments && b.segments && deja.segments.length === b.segments.length && deja.segments.every((t, c) => t.length === b.segments[c].length);
+    const reprendre = b.segments && (!deja.segments || (memeTexte && Object.keys(b.ia || {}).length > Object.keys(deja.ia || {}).length));
+    const garde = reprendre ? { ...b, id: deja.id } : deja;
+    garde.position = position; await garderLivre(garde); garder(garde); fusionnes++;
+  }
+  for (const k of PREFERENCES) if (!presents.length && s.reglages?.[k] !== undefined) reglages[k] = s.reglages[k];
+  garderReglages();
+  return { ajoutes, fusionnes };
+}
+
+return { preparer, enregistrer, lire, fusionner, restaurer };
+})();
+// ===== js/ui/sauvegarde.js =====
+const m21 = (() => {
+const { el, feuille, dire, fermer } = m1;
+const { reglages } = m2;
+const { preparer, enregistrer, lire, restaurer } = m20;
+const s = n => n > 1 ? 's' : '';
+const jours = () => reglages.sauvegarde ? Math.floor((Date.now() - reglages.sauvegarde) / 864e5) : null;
+
+async function ouvrirSauvegarde(apres) {
+  const j = jours(), bouton = el('button', { className: 'principal', disabled: true }, 'Préparation…');
+  const fichier = el('input', { type: 'file', accept: '.json,application/json', onchange: async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { confirmer(await lire(f)); } catch (x) { dire(x.message, 8000); }
+  } });
+  const confirmer = c => feuille('Restaurer cette sauvegarde ?', [
+    el('p', {}, `Elle date du ${c.date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })} et contient ${c.livres.length} titre${s(c.livres.length)}.`),
+    el('ul', {}, ...c.livres.map(b => el('li', {}, b.titre))),
+    el('p', { className: 'doux' }, 'Rien n’est effacé : pour un livre déjà présent, Conteur garde la progression la plus avancée et réunit les marque-pages.'),
+    el('button', { className: 'principal', onclick: async e => {
+      e.target.disabled = true;
+      try { const r = await restaurer(c); fermer(); apres(); dire(`${r.ajoutes} titre${s(r.ajoutes)} ajouté${s(r.ajoutes)}, ${r.fusionnes} mis à jour.`); } catch (x) { e.target.disabled = false; dire(x.name === 'QuotaExceededError' ? 'Plus assez de place sur l’appareil.' : x.message, 8000); }
+    } }, 'Restaurer')]);
+  feuille('Sauvegarde', [
+    el('p', {}, 'Un seul fichier contient tes livres, ta progression, tes marque-pages, tes voix et tes analyses. Dans le menu qui s’ouvre, choisis « Enregistrer dans Fichiers », puis iCloud Drive.'),
+    el('p', { className: 'doux' }, j === null ? 'Aucune sauvegarde pour l’instant.' : j === 0 ? 'Dernière sauvegarde aujourd’hui.' : `Dernière sauvegarde il y a ${j} jour${s(j)}.`),
+    bouton,
+    el('p', { className: 'doux' }, 'Tes clés et le son enregistré n’y sont pas. Le fichier contient le texte de tes livres : garde-le pour toi.'),
+    el('label', { className: 'principal second', style: 'margin-top:20px' }, 'Restaurer une sauvegarde', fichier)]);
+  try {
+    const { fichier: f, nombre } = await preparer(), ko = f.size / 1024;
+    bouton.textContent = nombre ? `Enregistrer (${ko < 1000 ? Math.ceil(ko) + ' Ko' : (ko / 1024).toFixed(1).replace('.', ',') + ' Mo'})` : 'Aucun livre à sauvegarder';
+    bouton.disabled = !nombre;
+    bouton.onclick = async () => { try { await enregistrer(f); fermer(); apres(); dire('Sauvegarde créée.'); } catch (e) { if (e.name !== 'AbortError') dire('La sauvegarde n’a pas pu être enregistrée.'); } };
+  } catch { bouton.textContent = 'Sauvegarde impossible'; }
+}
+
+return { jours, ouvrirSauvegarde };
+})();
 // ===== js/lecteur.js =====
-const m16 = (() => {
+const m22 = (() => {
 // Le lecteur : enchaîne les passages, prépare les suivants, gère l'écran verrouillé et la minuterie.
 const { reglages, garderPosition } = m2;
 const { moteur, voixDe } = m7;
@@ -1434,20 +1821,23 @@ class Lecteur {
 return { Lecteur };
 })();
 // ===== js/app.js =====
-const m17 = (() => {
+const m23 = (() => {
 const { $, el, dire, feuille, fermer, couleur, pastille } = m1;
 const { ouvrirReglages } = m8;
-const { ouvrirVoix, corriger } = m9;
+const { ouvrirVoix, corriger } = m12;
 const { livres, garderLivre, effacerAudio, reglages, garderReglages } = m2;
-const { lireEpub, lireTexte } = m11;
-const { DEMO } = m12;
+const { lireEpub, lireTexte } = m14;
+const { DEMO } = m15;
 const { TONS } = m3;
-const { afficherLivres, cleTitre } = m14;
-const { ouvrirParcours } = m15;
-const { chargerPosition, garder, minutes, fini, paragraphe } = m13;
+const { afficherLivres } = m17;
+const { ouvrirParcours } = m18;
+const { ouvrirIA } = m19;
+const { ouvrirSauvegarde } = m21;
+const { travail } = m11;
+const { cleTitre, chargerPosition, garder, minutes, fini, paragraphe } = m16;
 const { analyserLivre } = m4;
 const { distribuer } = m7;
-const { Lecteur } = m16;
+const { Lecteur } = m22;
 
 const LIRE = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
 let livre = null, spans = [];
@@ -1466,7 +1856,8 @@ async function veille() {
 }
 
 // --- Bibliothèque ---
-const accueil = () => afficherLivres({ ouvrir, ecouter: b => { ouvrir(b); lecteur.lire(); }, choisirFichier: () => $('#fichier').click() });
+const accueil = () => afficherLivres({ ouvrir, ecouter: b => { ouvrir(b); lecteur.lire(); }, choisirFichier: () => $('#fichier').click(), sauvegarder: () => sauvegarder() });
+const sauvegarder = () => ouvrirSauvegarde(() => { if (!$('#bibliotheque').hidden) accueil(); });
 async function ajouter(donnees, id = 'livre-' + Date.now()) {
   // Déjà connu ? On retrouve sa progression, ses marque-pages et ses voix.
   const connu = (await livres()).find(b => cleTitre(b) === cleTitre(donnees));
@@ -1512,6 +1903,7 @@ function mettreAJour(b) {
 
 // --- Lecture ---
 function ouvrir(b) {
+  if (travail.livre?.id === b.id) b = travail.livre;   // une analyse est en cours sur ce livre
   livre = b; chargerPosition(b);
   mettreAJour(b);
   masquerRetour();
@@ -1556,7 +1948,9 @@ $('#precedent').addEventListener('click', () => lecteur.sauter(-1));
 $('#suivant').addEventListener('click', () => lecteur.sauter(1));
 $('#retour').addEventListener('click', () => { lecteur.arreter(); masquerRetour(); $('#lecture').hidden = true; $('#bibliotheque').hidden = false; scrollTo(0, 0); accueil(); });
 $('#qui-parle').addEventListener('click', () => corriger(livre, lecteur, apres));
-$('#ouvrir-voix').addEventListener('click', () => ouvrirVoix(livre, lecteur, apres, reglagesOuverts));
+$('#ouvrir-voix').addEventListener('click', () => ouvrirVoix(livre, lecteur, apres, reglagesOuverts, analyser));
+
+const analyser = () => { const b = livre; ouvrirIA(b, lecteur, c => { if (livre === b && c === lecteur.chapitre) apres(); }); };
 
 // --- Navigation : chaque saut peut être annulé ---
 let avantSaut = null, minuteurRetour;
@@ -1600,7 +1994,7 @@ $('#minuterie').addEventListener('click', () => feuille('Arrêter la lecture', [
   el('button', { className: 'choix', onclick: () => { lecteur.minuterie(v); $('#minuterie').classList.toggle('actif', !!v); fermer(); } }, t))));
 
 const appliquer = () => document.documentElement.style.setProperty('--taille', reglages.taille + 'px');
-const reglagesOuverts = () => ouvrirReglages(() => { appliquer(); if (livre) distribuer(livre).catch(x => dire(x.message)); });
+const reglagesOuverts = () => ouvrirReglages(() => { appliquer(); if (livre) distribuer(livre).catch(x => dire(x.message)); }, sauvegarder);
 $('#ouvrir-reglages').addEventListener('click', reglagesOuverts);
 document.addEventListener('visibilitychange', () => { if (document.hidden && livre) lecteur.memoriser(); else veille(); });
 
