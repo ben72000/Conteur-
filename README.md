@@ -3,22 +3,19 @@
 Lit tes ePub à voix haute, avec une voix par personnage. Aucune bibliothèque externe, aucun serveur à toi.
 
 ## Installer sur l'iPhone
-1. Décompresse le zip et envoie le contenu du dossier `conteur` dans un dépôt GitHub, en gardant les sous-dossiers.
-2. Dans le dépôt : Settings, Pages, branche `main`, dossier `/ (root)`.
-3. Ouvre l'adresse dans Safari, puis Partager, Sur l'écran d'accueil.
+Toute l'application tient dans `index.html`.
+1. Décompresse le zip.
+2. Dans ton dépôt GitHub : Add file, Upload files. Envoie les cinq fichiers placés à la racine : `index.html`, `sw.js`, `manifest.webmanifest`, `icone-180.png`, `icone-512.png`. Ils remplacent les anciens. Le dossier `sources` est facultatif.
+3. Attends une ou deux minutes, ferme Conteur complètement, puis rouvre-le.
+4. Dans Réglages, tout en bas, tu dois lire « version 1.1 ».
 
-N'envoie jamais tes livres ni ta clé Azure dans le dépôt. Ils restent dans l'application, sur ton téléphone.
+Première installation : Settings, Pages, branche `main`, dossier `/ (root)`, puis ouvre l'adresse dans Safari et choisis Partager, Sur l'écran d'accueil.
 
-## Organisation
-- `js/livre/` : ouverture des ePub et des textes
-- `js/analyse/` : dialogues et personnages
-- `js/voix/` : moteurs de voix et distribution des rôles
-- `js/ui/` : réglages, voix, correction
-- `js/lecteur.js` : enchaînement de la lecture
-- `js/base.js` : stockage sur l'appareil
-- `tests/` : `npm test`
+N'envoie jamais tes livres ni ta clé Azure dans le dépôt.
 
-Après toute modification du code, change `VERSION` dans `sw.js`, sinon le téléphone garde l'ancienne version.
+## Modifier le code
+Le code reste rangé par modules dans `sources/js/` : `livre`, `analyse`, `voix`, `ui`, `lecteur.js`, `base.js`.
+`node sources/assembler.mjs` réunit le tout dans `index.html`, qu'il ne faut pas modifier à la main. Tests : `npm test` dans `sources`.
 
 ## Limites connues
 - Les ePub avec DRM ne s'ouvrent pas.
