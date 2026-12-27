@@ -129,6 +129,7 @@ dialog #message { bottom: calc(20px + env(safe-area-inset-bottom)); }
 .page { display: block; width: 100%; height: auto; margin: 12px 0; background: #fff; border: 1px solid var(--trait); }
 .tourner { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; font-variant-numeric: tabular-nums; }
 .contenu > .tourner > button.secondaire { width: auto; margin: 0; } .tourner span { white-space: nowrap; }
+.alerte { padding: 12px 14px; border-left: 4px solid #b3261e; background: var(--fond); }
 </style>
 </head>
 <body>
@@ -210,14 +211,22 @@ const ouvrir = () => base ||= new Promise((ok, ko) => {
     r.result.createObjectStore('livres', { keyPath: 'id' });
     r.result.createObjectStore('audio').createIndex('livre', 'livre');
   };
-  r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
+  r.onsuccess = () => { r.result.onclose = () => { base = null; }; r.result.onversionchange = () => { r.result.close(); base = null; }; ok(r.result); };
+  r.onerror = () => { base = null; ko(r.error); };
 });
-const faire = async (magasin, mode, f) => {
+const essayer = async (magasin, mode, f) => {
   const b = await ouvrir();
   return new Promise((ok, ko) => {
     const t = b.transaction(magasin, mode), r = f(t.objectStore(magasin));
     t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => ko(t.error);
   });
+};
+// iOS coupe parfois la base de données quand l'application reste longtemps en arrière-plan : on la rouvre et on recommence
+const faire = async (...a) => {
+  try { return await essayer(...a); } catch (e) {
+    if (!/InvalidState|Unknown|TransactionInactive|Abort/.test(e?.name) && !/lost|closing/i.test(e?.message)) throw e;
+    base = null; return essayer(...a);
+  }
 };
 const livres = () => faire('livres', 'readonly', s => s.getAll());
 const garderPosition = (id, p) => { try { localStorage.setItem('conteur-position-' + id, JSON.stringify(p)); } catch {} };
@@ -866,7 +875,7 @@ const GADGETS = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jeste
 const ROBOTS = /^(?:eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)\b/i;
 
 const appareil = {
-  id: 'appareil', roles: 'appareil', nom: "Voix de l'appareil", ecranVerrouille: false,
+  id: 'appareil', roles: 'appareil', sur: true, nom: "Voix de l'appareil", ecranVerrouille: false,
   async voix(langue = 'fr', region = '') {
     if (!synth) return [];
     for (let i = 0; i < 12 && !synth.getVoices().length; i++) await new Promise(r => setTimeout(r, 150));
@@ -954,9 +963,10 @@ const SECOURS = {
 };
 const ech = s => s.replace(/[<>&'"]/g, c => `&#${c.charCodeAt(0)};`);
 const hote = () => `https://${reglages.region.trim().toLowerCase().replace(/[^a-z0-9]/g, '')}.tts.speech.microsoft.com/cognitiveservices`;
+const auPlus = (p, ms, sinon) => Promise.race([p, new Promise(r => setTimeout(r, ms, sinon))]);
 const attendre = ms => new Promise(r => setTimeout(r, ms));
 const estActeur = v => v.endsWith(MODELE);
-let liste = null, passages = [], melange = true, essaiActeurs = null;
+let liste = null, demandeListe = null, passages = [], melange = true, essaiActeurs = null;
 const enVol = new Map();
 const son = globalThis.Audio ? new Audio() : null;
 let finir = null;
@@ -1017,7 +1027,7 @@ async function demander(texte) {
     await place();
     let r;
     try {
-      r = await fetch(hote() + '/v1', { method: 'POST', body: texte, headers: {
+      r = await fetch(hote() + '/v1', { method: 'POST', body: texte, signal: AbortSignal.timeout(30000), headers: {
         'Ocp-Apim-Subscription-Key': reglages.cle, 'Content-Type': 'application/ssml+xml', 'X-Microsoft-OutputFormat': 'audio-24khz-96kbitrate-mono-mp3' } });
     } catch { throw new Error('Pas de connexion, et ce passage n’est pas encore enregistré sur l’appareil.'); }
     if (r.ok) { const b = await r.arrayBuffer(); if (b.byteLength < 100) throw new Refus(400); return b; }
@@ -1028,7 +1038,7 @@ async function demander(texte) {
 }
 async function creer(o, urgent) {
   const texte = ssml(o), cle = await empreinte(texte);
-  const deja = await lireAudio(cle);
+  const deja = await lireAudio(cle).catch(() => null);
   if (deja) return deja.son;
   if (enVol.has(cle)) return enVol.get(cle);
   const p = chacunSonTour(async () => {
@@ -1040,7 +1050,9 @@ async function creer(o, urgent) {
       if (e.code === 403) throw new Error('Azure refuse la demande : ton quota gratuit du mois est peut-être épuisé.');
       b = await demander(ssml(o, true));                 // sans indication de jeu, plutôt que le silence
     }
-    await garderAudio(cle, o.livre, b); return b;
+    // plus de place ? on lit quand même, sans garder le son (sauf si on demandait justement de le garder)
+    try { await garderAudio(cle, o.livre, b); } catch (e) { if (o.aGarder) throw new Error('Plus assez de place sur l’iPhone pour garder ce son.'); }
+    return b;
   }, urgent).finally(() => enVol.delete(cle));
   enVol.set(cle, p); p.catch(() => {});
   return p;
@@ -1084,13 +1096,16 @@ async function reperes(octets, longueurs) {
 const azure = {
   id: 'azure', roles: 'azure-expressif', nom: 'Voix neuronales Azure', ecranVerrouille: true,
   async voix(langue = 'fr', region = '') {
-    if (!liste && reglages.cle) try {
-      const r = await fetch(hote() + '/voices/list', { headers: { 'Ocp-Apim-Subscription-Key': reglages.cle } });
+    // La liste se met à jour en arrière-plan : on n'attend jamais longtemps le réseau
+    if (!liste && reglages.cle) demandeListe ||= (async () => { try {
+      const r = await fetch(hote() + '/voices/list', { signal: AbortSignal.timeout(15000), headers: { 'Ocp-Apim-Subscription-Key': reglages.cle } });
       if (r.ok) {
         liste = (await r.json()).filter(v => /Neural$/.test(v.ShortName) && !/:/.test(v.ShortName)).map(v => [v.ShortName, v.LocalName, v.Gender === 'Female' ? 'f' : 'm', v.Locale]);
         reglages.voixAzure = liste; garderReglages();                       // pour retrouver les mêmes voix sans connexion
       }
-    } catch {}
+    } catch {} demandeListe = null; })();
+    if (demandeListe && !reglages.voixAzure) await auPlus(demandeListe, 4000);
+    this.sur = !!(liste || reglages.voixAzure);                              // liste complète, ou simple secours ?
     const maison = langue === 'en' ? 'en-' + (region || 'US') : langue === 'ru' ? 'ru-RU' : langue === 'fr' ? 'fr-FR' : '';
     const joue = id => /^fr-FR-(Denise|Henri)Neural$/.test(id) || JOUENT_EN.test(id);
     const rang = ([id, , , loc]) => loc === maison ? (joue(id) ? 0 : 1) : /^en-(?:US|GB)$/.test(loc) ? 2 : 3;
@@ -1098,7 +1113,10 @@ const azure = {
     const depart = SECOURS[langue] || [], simples = l.length ? l.map(([id, nom, genre, loc]) => ({ id, nom: nom + (loc === (maison || loc) && langue !== 'en' ? '' : ` (${loc.slice(3)})`), genre }))
       : [...depart.filter(v => v.id.startsWith(maison)), ...depart.filter(v => !v.id.startsWith(maison))];
     if (!simples.length) return SECOURS.fr;
-    if (!/^(?:fr|en|ru)$/.test(langue) || !reglages.cle || !await acteursPossibles()) return simples;
+    if (!/^(?:fr|en|ru)$/.test(langue) || !reglages.cle) return simples;
+    const jouent = await auPlus(acteursPossibles(), 4000, null);
+    if (jouent === null) this.sur = false;
+    if (!(jouent ?? reglages.acteurs?.ok)) return simples;
     if (langue === 'en') return region === 'GB' ? [...ACTEURS.enGB, ...simples.filter(v => v.id.startsWith('en-GB')), ...ACTEURS.enUS, ...simples.filter(v => !v.id.startsWith('en-GB'))] : [...ACTEURS.enUS.slice(0, 4), ...simples.slice(0, 6), ...ACTEURS.enUS.slice(4), ...ACTEURS.enGB, ...simples.slice(6)];
     const a = ACTEURS[langue];
     return [...a.slice(0, 3), ...simples.slice(0, 2), a[3], ...simples.slice(2)];
@@ -1166,7 +1184,8 @@ async function distribuer(livre, refaire = false) {
   livre.voix ||= {};
   const d = livre.voix[m.roles] = refaire ? {} : livre.voix[m.roles] || {};
   if (!voix.length) return voix;
-  const existe = id => voix.some(v => v.id === id);
+  // liste incomplète (réseau lent) : on ne touche pas aux voix déjà choisies
+  const existe = id => m.sur === false || voix.some(v => v.id === id);
   if (!d[NARRATEUR] || !existe(d[NARRATEUR].voix)) d[NARRATEUR] = { voix: voix[0].id, ton: 1 };
   // un personnage disparu (renommé par l'IA, par exemple) libère sa voix
   for (const k of Object.keys(d)) if (k !== NARRATEUR && !livre.personnages.some(p => p.nom === k)) delete d[k];
@@ -1180,10 +1199,11 @@ async function distribuer(livre, refaire = false) {
     for (const ton of TONS) { const v = choix.find(v => !usage[cle(v.id, ton)] && !(v.acteur && ton !== 1)); if (v) { pris = { voix: v.id, ton }; break; } }
     pris ||= { voix: choix[p.repliques % choix.length].id, ton: 1 };
     // sans voix du bon genre, on part d'une hauteur décalée
-    if (!memes.length && pris.ton === 1 && !voix.find(v => v.id === pris.voix).acteur) pris.ton = p.genre === 'f' ? 1.26 : .74;
+    if (!memes.length && pris.ton === 1 && !voix.find(v => v.id === pris.voix)?.acteur) pris.ton = p.genre === 'f' ? 1.26 : .74;
     usage[cle(pris.voix, pris.ton)] = 1; d[p.nom] = pris;
   }
-  await garderLivre(livre);
+  livre.nonGarde = false;
+  try { await Promise.race([garderLivre(livre), new Promise((_, ko) => setTimeout(ko, 5000))]); } catch { livre.nonGarde = true; }
   return voix;
 }
 const voixDe = (livre, qui) => { const d = livre.voix?.[moteur().roles] || {}; return d[qui || NARRATEUR] || d[NARRATEUR] || { voix: '', ton: 1 }; };
@@ -1196,7 +1216,7 @@ const { el, feuille, dire } = m1;
 const { reglages, garderReglages } = m2;
 const { moteurs, moteur } = m10;
 
-const VERSION = '1.7';
+const VERSION = '1.7.1';
 function ouvrirReglages(change, sauvegarder) {
   const zone = el('div');
   const champ = (nom, cle, type, aide) => el('label', { className: 'champ' }, el('span', {}, nom),
@@ -1545,12 +1565,23 @@ const { locale, NOMS_LANGUES } = m12;
 const { relus } = m15;
 const { NARRATEUR, distribuer, moteur } = m10;
 
+const PLEIN = 'Ce choix marche pour maintenant, mais l’iPhone n’a pas pu l’enregistrer. Libère de la place : accueil, Options d’un livre terminé, Libérer la place.';
 async function ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue) {
   lecteur.arreter();
-  const voix = await distribuer(livre), m = moteur(), d = livre.voix[m.roles];
+  // La feuille s'ouvre tout de suite ; les voix arrivent ensuite
+  const f = document.querySelector('#feuille'), moi = ouvrirVoix.tour = (ouvrirVoix.tour || 0) + 1, recommencer = () => ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue);
+  const acces = () => el('button', { className: 'choix', onclick: reglages }, 'Type de voix : ' + moteur().nom, el('span', { className: 'lien', style: 'margin-left:auto' }, 'Changer'));
+  feuille('Voix', [acces(), el('p', { role: 'status' }, 'Chargement des voix…')]);
+  let voix;
+  try { voix = await distribuer(livre); } catch (e) {
+    if (f.open && moi === ouvrirVoix.tour) feuille('Voix', [acces(), el('p', {}, 'Les voix n’ont pas pu être chargées : ' + e.message), el('button', { className: 'principal', onclick: recommencer }, 'Réessayer')]);
+    return;
+  }
+  if (!f.open || moi !== ouvrirVoix.tour) return;                           // fermée ou remplacée entre-temps
+  const m = moteur(), d = livre.voix[m.roles];
   if (!voix.length) return feuille('Voix', [el('p', {}, 'Aucune voix n’est disponible ici. Ajoutes-en une dans les réglages du téléphone, ou choisis les voix neuronales dans les réglages de Conteur.')]);
   const TONS = [[.74, 'Très grave'], [.86, 'Grave'], [1, 'Naturel'], [1.14, 'Aigu'], [1.26, 'Très aigu']];
-  const garder = async () => { await garderLivre(livre); change(); };
+  const garder = async () => { try { await garderLivre(livre); } catch { dire(PLEIN, 8000); } change(); };
   const ecouter = async nom => {
     m.stop(); m.debloquer();
     const s = livre.segments.flat().find(x => (x.qui || NARRATEUR) === nom && x.t.length > 15) || { t: { en: 'This is my voice.', ru: 'Вот мой голос.' }[livre.langue] || 'Voici ma voix.' };
@@ -1563,6 +1594,7 @@ async function ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue) {
         el('span', { className: 'doux' }, nb ? `${nb} réplique${nb > 1 ? 's' : ''}` : ''), el('button', { className: 'secondaire', 'aria-label': `Écouter la voix de ${affiche}`, onclick: () => ecouter(nom) }, 'Écouter')),
       el('div', { className: 'reglage' },
         el('select', { 'aria-label': `Voix de ${affiche}`, onchange: e => { d[nom].voix = e.target.value; d[nom].main = true; garder(); const h = e.target.nextElementSibling; h.disabled = !!voix.find(v => v.id === e.target.value)?.acteur; if (h.disabled) { h.value = 1; d[nom].ton = 1; } } },
+          ...(voix.some(v => v.id === d[nom].voix) ? [] : [el('option', { value: d[nom].voix, selected: true }, 'Voix actuelle')]),
           ...voix.map(v => el('option', { value: v.id, selected: v.id === d[nom].voix }, `${v.nom} (${v.genre === 'f' ? 'femme' : 'homme'})`))),
         el('select', { 'aria-label': `Hauteur de ${affiche}`, disabled: !!voix.find(v => v.id === d[nom].voix)?.acteur, onchange: e => { d[nom].ton = +e.target.value; d[nom].main = true; garder(); } },
           ...TONS.map(([t, n]) => el('option', { value: t, selected: t === d[nom].ton }, n)))),
@@ -1574,7 +1606,7 @@ async function ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue) {
     const b = e.target; b.disabled = true;
     const c = lecteur.chapitre, segs = livre.segments[c], voixPour = s => d[s.qui || NARRATEUR] || d[NARRATEUR]; let us = m.unites(segs, voixPour);
     try {
-      for (let i = 0; i < us.length; i++) { b.textContent = `Enregistrement : ${i + 1} sur ${us.length}`; try { await m.preparer({ segs, unite: us[i], voixPour, livre: livre.id, locale: locale(livre) }); } catch (x) { if (!x.recommencer) throw x; us = m.unites(segs, voixPour); i = -1; } }
+      for (let i = 0; i < us.length; i++) { b.textContent = `Enregistrement : ${i + 1} sur ${us.length}`; try { await m.preparer({ segs, unite: us[i], voixPour, livre: livre.id, locale: locale(livre), aGarder: true }); } catch (x) { if (!x.recommencer) throw x; us = m.unites(segs, voixPour); i = -1; } }
       b.textContent = 'Chapitre disponible hors connexion';
     } catch (x) { b.disabled = false; b.textContent = 'Garder ce chapitre hors connexion'; dire(x.message); }
   } }, 'Garder ce chapitre hors connexion');
@@ -1583,8 +1615,9 @@ async function ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue) {
   if (!choix.some(([k]) => k === actuelle)) choix.push([actuelle, NOMS_LANGUES[actuelle] || actuelle]);
   const langue = el('label', { className: 'champ' }, el('span', {}, 'Langue du livre'), el('select', { onchange: async e => { const [l, r = ''] = e.target.value.split('-'); await changerLangue(l, r); ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue); } },
     ...choix.map(([k, n]) => el('option', { value: k, selected: k === actuelle }, n))));
-  feuille('Voix', [langue, el('button', { className: 'choix', onclick: reglages }, 'Type de voix : ' + m.nom, el('span', { className: 'lien', style: 'margin-left:auto' }, 'Changer')),
-    el('button', { className: 'choix', onclick: ia }, `Analyse par IA : ${relus(livre)} chapitre${relus(livre) > 1 ? 's' : ''} sur ${livre.chapitres.length}`, el('span', { className: 'lien', style: 'margin-left:auto' }, 'Ouvrir')), hors, ligne(NARRATEUR, 'Narrateur'), ...livre.personnages.map(p => ligne(p.nom, p.nom, p.repliques, p.genre)),
+  const reste = livre.personnages.slice(25), suite = reste.length ? el('button', { className: 'secondaire', onclick: e => e.target.replaceWith(...reste.map(p => ligne(p.nom, p.nom, p.repliques, p.genre))) }, `Afficher les ${reste.length} autres personnages`) : null;
+  feuille('Voix', [livre.nonGarde && el('p', { className: 'alerte' }, PLEIN), langue, el('button', { className: 'choix', onclick: reglages }, 'Type de voix : ' + m.nom, el('span', { className: 'lien', style: 'margin-left:auto' }, 'Changer')),
+    el('button', { className: 'choix', onclick: ia }, `Analyse par IA : ${relus(livre)} chapitre${relus(livre) > 1 ? 's' : ''} sur ${livre.chapitres.length}`, el('span', { className: 'lien', style: 'margin-left:auto' }, 'Ouvrir')), hors, ligne(NARRATEUR, 'Narrateur'), ...livre.personnages.slice(0, 25).map(p => ligne(p.nom, p.nom, p.repliques, p.genre)), suite,
     el('button', { className: 'secondaire', onclick: async () => { await distribuer(livre, true); change(); ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue); } }, 'Redistribuer toutes les voix')]);
 }
 
@@ -1605,7 +1638,7 @@ function corriger(livre, lecteur, change) {
   const option = (nom, affiche) => el('button', { className: 'choix', 'aria-current': String((s.qui || null) === nom), onclick: () => mettre(nom) }, pastille(couleur(livre, nom)), affiche);
   const ton = el('select', { onchange: async e => {
     for (const x of segs) if (x.p === s.p && x.qui === s.qui) { x.ton = e.target.value || null; x.main = true; }
-    await garderLivre(livre); change();
+    await garderLivre(livre).catch(() => dire(PLEIN, 8000)); change();
   } }, ...[['', 'Neutre'], ...Object.entries(JEUX)].map(([v, n]) => el('option', { value: v, selected: v === (s.ton || '') }, n[0].toUpperCase() + n.slice(1))));
   const nouveau = el('input', { type: 'text', placeholder: 'Autre personnage', 'aria-label': 'Nom du nouveau personnage' });
   feuille('Qui parle, et comment ?', [el('p', { className: 'doux' }, s.t.trim()), el('label', { className: 'champ' }, el('span', {}, 'Ton de la réplique'), ton), option(null, 'Narrateur'), ...livre.personnages.map(p => option(p.nom, p.nom)),
@@ -2657,7 +2690,7 @@ async function changerLangue(langue, region) {
   const b = livre, memes = langue === b.langue;
   arreterIA(b.id); lecteur.arreter();
   Object.assign(b, { langue, region });
-  if (memes) { b.voix = {}; await garderLivre(b); } else { reanalyser(b, textes(b)); lecteur.ouvrir(b); }
+  if (memes) { b.voix = {}; } else { reanalyser(b, textes(b)); lecteur.ouvrir(b); }
   await distribuer(b); afficherChapitre();
 }
 
@@ -2763,6 +2796,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && liv
 appliquer(); ecrireVitesse(); $('#jouer').innerHTML = LIRE;
 accueil().catch(() => dire('Le stockage est bloqué : la navigation privée empêche de garder des livres.', 0));
 window.conteurPret = true;
+// Plus jamais de bouton muet : toute erreur imprévue s'affiche
+const signaler = e => { if (e && e.name !== 'AbortError' && e.name !== 'NotAllowedError') dire('Un problème est survenu : ' + (e.message || e.name || e), 9000); };
+window.addEventListener('unhandledrejection', e => signaler(e.reason));
+window.addEventListener('error', e => signaler(e.error));
 if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker.register('sw.js').catch(() => {});
 
 return {  };

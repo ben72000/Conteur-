@@ -7,7 +7,7 @@ L'application tient dans `index.html`. Les deux fichiers `pdf-…` ne servent qu
 1. Décompresse le zip.
 2. Dans ton dépôt GitHub : Add file, Upload files. Envoie les sept fichiers placés à la racine : `index.html`, `sw.js`, `manifest.webmanifest`, `icone-180.png`, `icone-512.png`, `pdf-lecteur.js`, `pdf-moteur.js`. Ils remplacent les anciens. Le dossier `sources` est facultatif.
 3. Attends une ou deux minutes, ferme Conteur complètement, puis rouvre-le.
-4. Dans Réglages, tout en bas, tu dois lire « version 1.7 ».
+4. Dans Réglages, tout en bas, tu dois lire « version 1.7.1 ».
 
 Première installation : Settings, Pages, branche `main`, dossier `/ (root)`, puis ouvre l'adresse dans Safari et choisis Partager, Sur l'écran d'accueil.
 
