@@ -220,7 +220,9 @@ const essayer = async (magasin, mode, f) => {
   const b = await ouvrir();
   return new Promise((ok, ko) => {
     const t = b.transaction(magasin, mode), r = f(t.objectStore(magasin));
-    t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => ko(t.error);
+    // quand une demande échoue, t.error est encore vide : la vraie cause est sur la demande
+    const echec = e => ko(e.target?.error || t.error || new DOMException('enregistrement interrompu', 'AbortError'));
+    t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = echec;
   });
 };
 // iOS coupe parfois la base de données quand l'application reste longtemps en arrière-plan : on la rouvre et on recommence
@@ -230,12 +232,24 @@ const faire = async (...a) => {
     base = null; return essayer(...a);
   }
 };
-const livres = () => faire('livres', 'readonly', s => s.getAll());
+// iOS refuse souvent de réenregistrer une image (Blob) relue dans la base (bug WebKit 235687).
+// On ne garde donc que des octets, et on refabrique l'image ou le son à la lecture.
+const connus = new WeakMap();
+const enOctets = async x => {
+  if (!(x instanceof Blob)) return x;
+  if (!connus.has(x)) connus.set(x, { type: x.type, octets: await Promise.race([x.arrayBuffer(), new Promise((_, ko) => setTimeout(() => ko(new Error('image illisible')), 5000))]) });
+  return connus.get(x);
+};
+const enBlob = x => { if (!(x?.octets instanceof ArrayBuffer)) return x; const b = new Blob([x.octets], { type: x.type }); connus.set(b, x); return b; };
+const livres = async () => (await faire('livres', 'readonly', s => s.getAll())).map(l => ({ ...l, couverture: enBlob(l.couverture) }));
 const garderPosition = (id, p) => { try { localStorage.setItem('conteur-position-' + id, JSON.stringify(p)); } catch {} };
 const lirePosition = id => { try { return JSON.parse(localStorage.getItem('conteur-position-' + id)); } catch { return null; } };
-const garderLivre = l => faire('livres', 'readwrite', s => s.put(l));
-const lireAudio = cle => faire('audio', 'readonly', s => s.get(cle));
-const garderAudio = (cle, livre, son) => faire('audio', 'readwrite', s => s.put({ livre, son }, cle));
+async function garderLivre(l) {
+  const couverture = await enOctets(l.couverture).catch(() => null); // une image devenue illisible ne doit pas faire perdre le livre
+  return faire('livres', 'readwrite', s => s.put({ ...l, couverture }));
+}
+const lireAudio = async cle => { const x = await faire('audio', 'readonly', s => s.get(cle)); return x && { ...x, son: enBlob(x.son) }; };
+async function garderAudio(cle, livre, son) { const o = await enOctets(son); return faire('audio', 'readwrite', s => s.put({ livre, son: o }, cle)); }
 async function effacerAudio(livre) {
   await faire('audio', 'readwrite', s => {
     s.index('livre').openKeyCursor(IDBKeyRange.only(livre)).onsuccess = e => { const c = e.target.result; if (c) { s.delete(c.primaryKey); c.continue(); } };
@@ -1218,7 +1232,7 @@ const { el, feuille, dire } = m1;
 const { reglages, garderReglages } = m2;
 const { moteurs, moteur } = m10;
 
-const VERSION = '1.8';
+const VERSION = '1.8.1';
 function ouvrirReglages(change, sauvegarder) {
   const zone = el('div');
   const champ = (nom, cle, type, aide) => el('label', { className: 'champ' }, el('span', {}, nom),
@@ -2380,7 +2394,10 @@ async function traduire(source, vers, region, service) {
       const res = Array(paras.length + 1).fill('');
       l.forEach((lot, k) => lot.forEach((x, i) => { res[x.p] += (res[x.p] ? ' ' : '') + partiel.lots[k][i].replace(/\s+/g, ' ').trim(); }));
       integrer(cible, source, c, res[0] || source.chapitres[c].titre, res.slice(1));
-      await garderLivre(cible); garder(cible); await effacerAudio(clePartiel).catch(() => {});
+      try { await garderLivre(cible); } catch (e) {
+        throw new Error(e?.name === 'QuotaExceededError' ? 'L’iPhone n’a plus assez de place pour garder la traduction. Libère de la place (Options d’un livre terminé), puis continue.' : `L’iPhone a refusé d’enregistrer le chapitre traduit (${e?.name || 'cause inconnue'}). Ferme complètement Conteur, rouvre-le, puis continue : ce chapitre ne sera pas retraduit.`);
+      }
+      garder(cible); await effacerAudio(clePartiel).catch(() => {});
       chantier.cible = cible; faits++; chantier.part = 0; chantier.suivre(); chantier.change(cible);
     }
   } catch (e) { if (!signal.aborted) throw e; }
@@ -2797,7 +2814,7 @@ async function ouvrirTraduction(livre, ouvrir) {
   let cible = possibles.some(([k]) => k === reglages.versLangue) ? reglages.versLangue : possibles[0][0], tous = await livres().catch(() => []);
   const lancer = () => {
     const [vers, region = ''] = cible.split('-');
-    traduire(livre, vers, region, reglages.traducteur).then(async b => { if (b) dire(`« ${b.titre} » est prêt.`, 7000); }).catch(e => dire(e.message, 10000)).finally(async () => { tous = await livres().catch(() => tous); afficher(); });
+    traduire(livre, vers, region, reglages.traducteur).then(async b => { if (b) dire(`« ${b.titre} » est prêt.`, 7000); }).catch(e => dire(e?.message || 'La traduction s’est arrêtée. Réessaie.', 10000)).finally(async () => { tous = await livres().catch(() => tous); afficher(); });
     afficher();
   };
   const afficher = () => {
