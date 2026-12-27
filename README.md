@@ -1,21 +1,26 @@
 # Conteur
 
-Lit tes ePub à voix haute, avec une voix par personnage. Aucune bibliothèque externe, aucun serveur à toi.
+Lit tes ePub et tes PDF à voix haute, avec une voix par personnage. Aucun serveur à toi. Seule bibliothèque : PDF.js (Mozilla, licence Apache 2.0), embarquée pour lire les PDF.
 
 ## Installer sur l'iPhone
-Toute l'application tient dans `index.html`.
+L'application tient dans `index.html`. Les deux fichiers `pdf-…` ne servent qu'à ouvrir les PDF.
 1. Décompresse le zip.
-2. Dans ton dépôt GitHub : Add file, Upload files. Envoie les cinq fichiers placés à la racine : `index.html`, `sw.js`, `manifest.webmanifest`, `icone-180.png`, `icone-512.png`. Ils remplacent les anciens. Le dossier `sources` est facultatif.
+2. Dans ton dépôt GitHub : Add file, Upload files. Envoie les sept fichiers placés à la racine : `index.html`, `sw.js`, `manifest.webmanifest`, `icone-180.png`, `icone-512.png`, `pdf-lecteur.js`, `pdf-moteur.js`. Ils remplacent les anciens. Le dossier `sources` est facultatif.
 3. Attends une ou deux minutes, ferme Conteur complètement, puis rouvre-le.
-4. Dans Réglages, tout en bas, tu dois lire « version 1.4 ».
+4. Dans Réglages, tout en bas, tu dois lire « version 1.7 ».
 
 Première installation : Settings, Pages, branche `main`, dossier `/ (root)`, puis ouvre l'adresse dans Safari et choisis Partager, Sur l'écran d'accueil.
 
 N'envoie jamais tes livres ni tes clés dans le dépôt.
 
+## Langues
+Français, anglais (américain et britannique) et russe ont leurs propres règles de dialogue et de ton. La langue est reconnue d'après le texte ; tu peux la corriger dans Voix, « Langue du livre ». Les autres langues sont lues avec la bonne voix, mais sans règles adaptées.
+
 ## Analyse par IA (gratuite, facultative)
 Dans un livre : Voix, puis « Analyse par IA ».
-- Mistral : crée un compte et une clé sur console.mistral.ai, mode gratuit. Dans Admin panel, Privacy, tu peux désactiver l'utilisation de tes données pour l'entraînement.
+- Groq : clé sur console.groq.com/keys, gratuit et sans carte, mais lent.
+- OpenRouter : clé sur openrouter.ai/keys, modèles gratuits, 50 passages par jour.
+- Mistral a retiré l'API de son offre gratuite en novembre 2026 (erreur 402) : il n'est plus proposé.
 - Gemini : clé sur aistudio.google.com. Lis ses conditions d'usage avant.
 - Copier-coller : aucune clé, un chapitre à la fois, avec l'assistant de ton choix.
 
@@ -28,6 +33,8 @@ Le code reste rangé par modules dans `sources/js/` : `livre`, `analyse`, `voix`
 
 ## Limites connues
 - Les ePub avec DRM ne s'ouvrent pas.
+- Les PDF scannés (images de pages) et ceux protégés par un mot de passe ne peuvent pas être lus. Tableaux et formules sont lus à la suite : regarde la page d'origine.
+- La sauvegarde garde le texte des PDF, pas leurs pages d'origine : ajoute à nouveau le PDF pour les retrouver.
 - L'attribution des répliques suit des règles : elle se trompe parfois. Touche le nom affiché au-dessus des commandes pour corriger.
 - Avec les voix de l'appareil, la lecture s'arrête quand l'écran se verrouille.
 - Avec Azure, le surlignage est calé sur les silences du son : un léger décalage reste possible.

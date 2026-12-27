@@ -123,6 +123,12 @@ a { color: var(--accent); } button:disabled { opacity: .5; cursor: default; }
 .principal.second { background: none; }
 .contenu > .principal, .contenu > div > .principal { margin-top: 14px; } .contenu .onglets { margin-top: 14px; } .contenu > div > .jauge + .doux { margin-top: 12px; }
 dialog #message { bottom: calc(20px + env(safe-area-inset-bottom)); }
+.onglets.deux { grid-template-columns: 1fr 1fr; }
+.trois { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.bas { display: flex; align-items: center; justify-content: center; gap: 10px; } .bas #reste { margin: 0; } #voir-page { font-size: 14px; white-space: nowrap; }
+.page { display: block; width: 100%; height: auto; margin: 12px 0; background: #fff; border: 1px solid var(--trait); }
+.tourner { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; font-variant-numeric: tabular-nums; }
+.contenu > .tourner > button.secondaire { width: auto; margin: 0; } .tourner span { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -134,7 +140,7 @@ window.addEventListener('error', function (e) { if (window.conteurPret) return; 
 <main id="bibliotheque">
   <header class="haut"><h1>Conteur</h1><button id="ouvrir-reglages" class="lien">Réglages</button></header>
   <div id="livres"></div>
-  <label class="principal" id="zone-import">Ajouter un livre<input type="file" id="fichier" accept=".epub,application/epub+zip,.txt,text/plain"></label>
+  <label class="principal" id="zone-import">Ajouter un livre<input type="file" id="fichier" accept=".epub,application/epub+zip,.pdf,application/pdf,.txt,text/plain"></label>
   <button id="essai" class="lien">Essayer avec une histoire courte</button>
 </main>
 
@@ -152,7 +158,7 @@ window.addEventListener('error', function (e) { if (window.conteurPret) return; 
       <button id="parcourir" aria-label="Parcourir le livre"><svg viewBox="0 0 24 24"><path d="M4 5h3v3H4zM9 5h11v3H9zM4 10.5h3v3H4zM9 10.5h11v3H9zM4 16h3v3H4zM9 16h11v3H9z"/></svg></button>
     </div>
     <input type="range" id="curseur" min="0" value="0" aria-label="Position dans le chapitre">
-    <p id="reste" class="doux"></p>
+    <div class="bas"><p id="reste" class="doux"></p><button id="voir-page" class="lien" hidden></button></div>
     <div class="boutons">
       <button id="vitesse" aria-label="Vitesse de lecture"></button>
       <button id="precedent" aria-label="Phrase précédente"><svg viewBox="0 0 24 24"><path d="M18 5v14L8 12zM6 5h2v14H6z"/></svg></button>
@@ -165,7 +171,7 @@ window.addEventListener('error', function (e) { if (window.conteurPret) return; 
 
 <dialog id="feuille"><header><h2></h2><button class="lien" data-fermer>Fermer</button></header><div class="contenu"></div></dialog>
 <button id="revenir" hidden>Revenir où j’étais</button>
-<div id="attente" role="status" hidden><p>Ouverture du livre et repérage des personnages…</p></div>
+<div id="attente" role="status" hidden><p></p></div>
 <div id="message" role="status"></div>
 <script>(() => {
 'use strict';
@@ -224,9 +230,9 @@ async function effacerAudio(livre) {
     s.index('livre').openKeyCursor(IDBKeyRange.only(livre)).onsuccess = e => { const c = e.target.result; if (c) { s.delete(c.primaryKey); c.continue(); } };
   });
 }
-async function effacerLivre(id) { await effacerAudio(id); try { localStorage.removeItem('conteur-position-' + id); } catch {} await faire('livres', 'readwrite', s => s.delete(id)); }
+async function effacerLivre(id) { await effacerAudio(id); await effacerAudio('pdf-' + id); try { localStorage.removeItem('conteur-position-' + id); } catch {} await faire('livres', 'readwrite', s => s.delete(id)); }
 
-const DEFAUTS = { moteur: 'appareil', vitesse: 1, jeu: 'naturel', region: 'francecentral', cle: '', taille: 19, ia: 'mistral' };
+const DEFAUTS = { moteur: 'appareil', vitesse: 1, jeu: 'naturel', region: 'francecentral', cle: '', taille: 19, ia: 'groq' };
 const reglages = { ...DEFAUTS };
 try { Object.assign(reglages, JSON.parse(localStorage.getItem('conteur') || '{}')); } catch {}
 const garderReglages = () => { try { localStorage.setItem('conteur', JSON.stringify(reglages)); } catch {} };
@@ -237,7 +243,7 @@ return { livres, garderPosition, lirePosition, garderLivre, lireAudio, garderAud
 const m3 = (() => {
 // Lit le ton dans le récit (« l'interpella vivement », « dit-elle d'une voix brisée ») et dans la réplique elle-même.
 // [ton, verbes (indice simple), précisions (indice fort)]
-const LEXIQUE = [
+const FRANCAIS = [
   ['cri', 'hurl|cri(?:a|ai|ait|ent|e|èrent|er|ant)(?!\\p{L})|écri(?:a|ai|ait|e|èrent)(?!\\p{L})|vocifér|rugi|tonn(?:a|ait)(?!\\p{L})|beugl|époumon|s\'égosill', 'à tue-tête|à pleins? poumons?|voix forte|de toutes ses forces|haut et fort'],
   ['colere', 'grond(?:a|ait)(?!\\p{L})|fulmin|tempêt(?:a|ait)(?!\\p{L})|menaç|cracha|aboya|pesta(?!\\p{L})|invectiv|s\'emport|vitupér', 'colère|furieu|rage|fureur|sèchement|ton sec(?!\\p{L})|voix sèche|cassant|agacé|agacement|énerv|exaspér|excédé|irrit|indign|brutalement|durement|hargn|hostil|glacial|froidement|mâchoires? serrée|dents serrées|poings serrés'],
   ['vif', 'interpell|apostroph|hél(?:a|ait)(?!\\p{L})|lança(?!\\p{L})|exclam|coupa(?!\\p{L})|interrompi|trancha|répliqu|rétorqu|riposta|s\'empress', 'vivement|vigoureu|avec (?:force|énergie|vigueur|fougue|empressement|vivacité|véhémence)|brusquement|ton vif|voix vive|avec véhémence|en sursaut|précipitamment|urgence|impatien'],
@@ -253,33 +259,80 @@ const LEXIQUE = [
   ['ferme', 'grogn|ordonn|command|insist|affirm|décrét|exige|assén|somma', 'fermement|ton ferme|voix ferme|détermin|résolu|autorit|solennel|gravement|voix grave|impérieu|catégorique'],
   ['degout', '', 'dégoût|écœur|répugn|mépri|dédai'],
   ['soulage', '', 'soulag'],
-].map(([ton, v, q]) => [ton, ...[v, q].map(x => x ? new RegExp(`(?<!\\p{L})(?:${x})`, 'gu') : null)]);
+];
+const preparer = l => l.map(([ton, v, q]) => [ton, ...[v, q].map(x => x ? new RegExp(`(?<!\\p{L})(?:${x})`, 'gu') : null)]);
 
 const TONS = { anime: 'avec entrain', vif: 'vivement', cri: 'en criant', colere: 'en colère', ferme: 'fermement', chuchote: 'en chuchotant', doux: 'doucement', joie: 'avec joie', rire: 'en riant', surprise: 'avec surprise', peur: 'avec peur', hesite: 'en hésitant', triste: 'tristement', soupir: 'avec lassitude', degout: 'avec dégoût', soulage: 'avec soulagement' };
 
+const ANGLAIS = [
+  ['cri', 'shout|yell|scream|bellow|roar|holler|shriek|cried out|called out', 'top of (?:his|her|my|their) (?:voice|lungs)|loudly|raised voice'],
+  ['colere', 'growl|snarl|snapped|snaps|hiss|spat(?!\\p{L})|bark(?:ed|s)|thundered|fum(?:ed|ing)|cursed|swore(?!\\p{L})|scolded', 'angr|furious|fury|rage(?!\\p{L})|irrita|annoy|exasperat|sharply|curtly|coldly|icily|harshly|bitterly|indignant|outrag|scowl|glar(?:ed|ing)|clenched|gritted teeth|slammed'],
+  ['vif', 'exclaim|cried(?!\\p{L})|retort|interrupt|cut in|broke in|urged|blurt|burst out|hailed', 'urgent|eager|briskly|quickly|impatien|hurriedly|vehement|abruptly|fiercely|hotly'],
+  ['chuchote', 'whisper|murmur|breathed(?!\\p{L})', 'under (?:his|her|my|their) breath|low voice|undertone|hushed|barely audible|in (?:his|her|my) ear'],
+  ['triste', 'sobb|wept(?!\\p{L})|weep|wail|whimper', 'sad(?:ly|ness)?(?!\\p{L})|tears|tearful|mournful|miserabl|heartbroken|grief|choked|brokenly|sorrow|despair|gloom|voice (?:broke|cracked)'],
+  ['soupir', 'sigh|groan|moan', 'wear(?:y|ily)|tired|resign|exhaust|dully|flatly|listless'],
+  ['joie', 'smil(?:ed|ing|es)|grinn|beam(?:ed|ing)', 'happ(?:y|ily)|joy|cheerful|delight|gleeful|brightly|excited|triumphant|merrily|gladly'],
+  ['rire', 'laugh|chuckl|giggl|snigger|snicker|teas(?:ed|ing)|joked|joking|quipp', 'amus|mocking|playful|wryly|sarcas|ironic|dryly|drily|smirk'],
+  ['peur', 'pleaded|begged|gasped|squeaked', 'afraid|fear(?!less)|terrif|terror|panic|nervous|anxious|trembl|frighten|scared|horror|shaking voice|voice shook'],
+  ['surprise', '', 'surpris|astonish|amaze|startl|stunned|shock|incredul|disbelie|wide-eyed|taken aback'],
+  ['hesite', 'stammer|stutter|falter|hesitat|mumbl|mutter', 'awkward|embarrass|shyly|uncertain|blush|sheepish|timid|uneas'],
+  ['doux', 'sooth|coax|cooed|reassur|comforted', 'softly|gently|quietly|tender|kindly|calm|warmly'],
+  ['ferme', 'ordered|commanded|insist|demanded|declared|warned|grunted', 'firm(?:ly)?(?!\\p{L})|gravely|solemn|stern|resolute|decisive|determin'],
+  ['degout', 'sneer|scoff', 'disgust|contempt|scorn|disdain'],
+  ['soulage', '', 'relief|relieved'],
+];
+const RUSSE = [
+  ['cri', 'крикну|вскрикну|закрича|прокрича|кричал|кричит|заора|орал(?!\\p{L})|завопи|рявкну|взвизгну|взреве', 'во весь голос|громко|изо всех сил|во вс[её] горло|криком'],
+  ['colere', 'рыча|прорыча|прошипе|огрызну|вспыли|выруга|процеди|рассерди|возмути', 'сердит|зло(?!\\p{L})|злобн|злость|гнев|ярост|в бешенстве|раздраж|резко|грубо|холодно|возмущ|сквозь зубы|разозл|рассерж'],
+  ['vif', 'воскликну|вскрича|перебил|прервал|выпали|окликну|возрази|выкрикну|подхвати|отреза', 'живо(?!\\p{L})|горячо|поспешно|быстро|нетерпел|взволнован|пылко|энергично|торопливо|настойчиво'],
+  ['chuchote', 'шепну|прошепта|шепта|зашепта|шепчет', 'ш[её]потом|вполголоса|еле слышно|едва слышно|чуть слышно|на ухо'],
+  ['triste', 'всхлипну|зарыда|рыда|заплака|плака|простона', 'грустн|печальн|сл[её]зы|слезами|слезах|тоскливо|горько|горестно|с болью|отчаян|уныло|дрогнувшим'],
+  ['soupir', 'вздохну|вздыха', 'устал|со вздохом|обреч[её]нно|безнад[её]жно|равнодушно|вяло'],
+  ['joie', 'улыбну|улыба|обрадова|засия', 'радост|весело|с улыбкой|счастлив|восторж|ликующ|с восторгом'],
+  ['rire', 'засмея|рассмея|смеял|усмехну|хихикну|хохот|расхохота|захохота|хмыкну|пошути|ухмыльну|съязви', 'насмешлив|ирони|лукаво|со смехом|смеясь|язвительно|ехидно'],
+  ['peur', 'взмоли|умоля|испуга', 'испуганн|со страхом|в страхе|в ужасе|с ужасом|тревож|с тревогой|дрожа|панич|нервно|беспокойно'],
+  ['surprise', 'удиви|изуми', 'удивл[её]нн|изумл[её]нн|с удивлением|с изумлением|ошеломл|растерян|недоверчиво'],
+  ['hesite', 'замял|запнул|пробормота|бормота|пролепета|промямли|заика|запина', 'смущ[её]н|неуверен|нерешительн|робко|застенчиво|неловко'],
+  ['doux', 'успокои|успокаива|утеша|утеши', 'мягко|ласков|нежно|тихо(?!\\p{L})|спокойно|тепло(?!\\p{L})|добродушно|негромко|бережно'],
+  ['ferme', 'проворча|ворча|буркну|приказа|велел|потребова|заяви|скомандова|настаива|предупреди', 'тв[её]рдо|решительно|строго|серь[её]зно|сурово|торжественно|властно|уверенно'],
+  ['degout', 'поморщи|скриви|фыркну', 'с отвращением|презрительно|с презрением|брезгливо'],
+  ['soulage', '', 'с облегчением|облегч[её]нно'],
+];
+const LEXIQUES = { fr: preparer(FRANCAIS), en: preparer(ANGLAIS), ru: preparer(RUSSE) };
+
+const NIES = {
+  en: [/(?<!\p{L})(?:without|not|never|no|didn't|don't)\s*(?:a |an |any |the |so |even )?$/u, null],
+  ru: [/(?<!\p{L})(?:не|без|ни)\s*$/u, null],
+};
 const NIE = /(?<!\p{L})(?:sans|pas|jamais|ne|n')\s*(?:se |s'|la |le |l'|lui )?$/u;
-function indices(texte, poids, notes) {
+NIES.fr = [NIE, /^\S*\s+(?:pas|jamais|plus)(?!\p{L})/u];
+function indices(texte, poids, notes, langue) {
+  const [avant, apres] = NIES[langue] || NIES.fr;
   const t = texte.toLowerCase().replace(/’/g, "'").replace(/[\s\u00a0\u202f]+/g, ' ');
-  for (const [ton, verbes, precisions] of LEXIQUE) for (const [re, p] of [[verbes, 1], [precisions, 2]]) {
+  for (const [ton, verbes, precisions] of LEXIQUES[langue] || LEXIQUES.fr) for (const [re, p] of [[verbes, 1], [precisions, 2]]) {
     if (!re) continue;
     for (const m of t.matchAll(re)) {
-      if (NIE.test(t.slice(0, m.index)) || /^\S*\s+(?:pas|jamais|plus)(?!\p{L})/u.test(t.slice(m.index))) continue;
+      if (avant.test(t.slice(Math.max(0, m.index - 30), m.index)) || apres?.test(t.slice(m.index))) continue;
       notes[ton] = (notes[ton] || 0) + p * poids;
     }
   }
 }
-const DIRECT = [
+const DIRECTS = {
+  en: [['cri', /\bhelp!|look out!|watch out!|\bfire!/i], ['chuchote', /(?<!\p{L})(?:s?hh+|hush)(?!\p{L})/iu], ['colere', /\bidiot|you fool|shut up|get out!|damn you|how dare|leave me alone|bastard/i], ['joie', /hurr?ay|hooray|wonderful|marvellous|marvelous|fantastic|great news/i], ['triste', /\balas\b|it's over\b|i'm so sorry/i], ['rire', /(?:ha[ ,-]?){2,}|(?:hee[ ,-]?){2,}/i], ['peur', /(?:oh )?my god|i'm (?:scared|afraid)(?! (?:not|so|that|i))|have mercy/i], ['surprise', /impossible!|unbelievable|incredible|what\?!|good heavens/i]],
+  ru: [['cri', /на помощь|помогите|спасите|пожар!|берегись/i], ['chuchote', /(?<!\p{L})(?:тс+|т-с-с|ш-ш|тише)(?!\p{L})/iu], ['colere', /дурак|идиот|негодяй|мерзавец|замолчи|заткнись|пош[её]л вон|убирайся|как ты смеешь|оставь меня/i], ['joie', /(?<!\p{L})ура(?!\p{L})|замечательно|чудесно|прекрасно!|какое счастье/iu], ['triste', /(?<!\p{L})увы|вс[её] кончено/iu], ['rire', /(?:ха[ ,-]?){2,}|(?:хи[ ,-]?){2,}/i], ['peur', /боже мой|мне страшно|я боюсь|пощадите/i], ['surprise', /не может быть|невероятно|что\?!|неужели/i]],
+};
+DIRECTS.fr = [
   ['cri', /au secours|à l'aide|au feu|attention !/i], ['chuchote', /(?<!\p{L})chu+t(?!\p{L})/iu],
   ['colere', /imbécile|idiot|crétin|salaud|espèce de|fiche(?:z)?-moi|tais-toi|taisez-vous|ça suffit|j'en ai assez/i],
   ['joie', /hourra|youpi|génial|merveilleux|quelle bonne nouvelle|formidable/i], ['triste', /hélas|c'est fini|je suis perdue?/i],
   ['rire', /(?:ha ?){2,}|(?:hi ?){2,}/i], ['peur', /mon dieu|pitié|j'ai peur/i], ['surprise', /pas possible|incroyable|quoi \?!|comment \?!/i],
 ];
 // recit = ce que le narrateur dit de cette réplique ; annonce = la phrase juste avant
-function trouverTon(replique, recit, annonce) {
+function trouverTon(replique, recit, annonce, langue = 'fr') {
   const notes = {};
-  indices(recit, 3, notes); indices(annonce, 2, notes);
+  indices(recit, 3, notes, langue); indices(annonce, 2, notes, langue);
   const r = replique.replace(/’/g, "'").replace(/[\u00a0\u202f]/g, ' ');
-  for (const [ton, re] of DIRECT) if (re.test(r)) notes[ton] = (notes[ton] || 0) + 2.5;
+  for (const [ton, re] of DIRECTS[langue] || DIRECTS.fr) if (re.test(r)) notes[ton] = (notes[ton] || 0) + 2.5;
   const mots = r.match(/\p{L}{3,}/gu) || [];
   if (mots.length && mots.filter(m => m === m.toUpperCase()).length > mots.length * .6) notes.cri = (notes.cri || 0) + 5;
   if (/!\s?!/.test(r)) notes.cri = (notes.cri || 0) + 2.5;
@@ -298,41 +351,22 @@ const prosodie = (ton, force = 1) => (PROSODIE[ton] || [0, 0, 0]).map(x => Math.
 
 return { TONS, trouverTon, FORCES, prosodie };
 })();
-// ===== js/analyse/dialogues.js =====
+// ===== js/analyse/commun.js =====
 const m4 = (() => {
-// Repère les répliques, les incises (« dit Marie ») et qui parle.
-// Règles d'écriture françaises : tirets, guillemets, inversion verbe-sujet, alternance des répliques.
-
-const { trouverTon } = m3;
-
-const VERBES = `interpella|interpellai|interpelle|apostropha|héla|invectiva|sermonna|réprimanda|gourmanda|rabroua|rassura|consola|encouragea|félicita|taquina|défia|provoqua|questionne|somma|pressa|implore|vociféra|fulmina|tempêta|ragea|pesta|cracha|aboya|beugla|geignit|pleura|pleurnicha|hoqueta|bafouilla|bougonne|maugréa|ronchonna|chantonna|minauda|jubila|triompha|trancha|décréta|décida|martela|asséna|exigea|intima|concéda|convint|admet|nia|démentit|certifia|garantit|informa|signala|constata|nuança|résuma|raconta|confia|révéla|opina|hasarda|risqua|tenta|hésita|persifla|ironise|gloussa|pouffa|salua|accueillit|remercia|excusai|lâche|dit|dis|fit|fis|demanda|demandai|demande|répondit|répondis|répond|répliqua|répliquai|ajouta|ajoutai|ajoute|reprit|repris|reprend|poursuivit|continua|cria|criai|crie|hurla|murmura|murmurai|murmure|chuchota|chuchotai|souffla|soufflai|souffle|soupira|soupirai|soupire|s'exclama|exclama|exclamai|écria|écriai|écrie|lança|lançai|lance|déclara|déclarai|déclare|affirma|assura|expliqua|expliquai|explique|précisa|précisai|insista|insistai|rétorqua|rétorquai|riposta|protesta|protestai|objecta|admit|avoua|avouai|reconnut|confirma|annonça|annonçai|conclut|remarqua|remarquai|observa|nota|suggéra|proposa|proposai|ordonna|commanda|supplia|implora|gémit|grogna|grommela|marmonna|bougonna|bredouilla|balbutia|bégaya|gronda|ricana|plaisanta|ironisa|railla|songea|pensa|pensai|interrogea|interrompit|coupa|renchérit|acquiesça|approuva|appela|sanglota|glissa|lâcha|articula|enchaîna|commenta|compléta|corrigea|rappela|répéta|répétai|promit|jura|menaça|prévint|avertit|s'enquit|enquit|étonna|inquiéta|indigna|emporta|impatienta|excusa|esclaffa|moqua|disait|demandait|répondait|criait|murmurait|ajoutait|répétait|soupirait|questionna|tonna|rugit|siffla|susurra|sourit|rit`.replace(/s'/g, '');
-const PARTICIPES = `dit|fait|demandé|répondu|répliqué|ajouté|repris|crié|hurlé|murmuré|chuchoté|soufflé|soupiré|lancé|déclaré|expliqué|précisé|insisté|rétorqué|protesté|avoué|annoncé|conclu|remarqué|proposé|répété|exclamé|écrié|continué|poursuivi|grogné`;
-const TITRES = `M\\.|Mr\\.?|Mme|Mlle|Monsieur|Madame|Mademoiselle|Docteur|Dr|Maître|Père|Mère|Frère|Sœur|Oncle|Tante|Capitaine|Commissaire|Inspecteur|Inspectrice|Lord|Lady|Sir|Miss|Mister|Mrs\\.?`;
-const NOM = `(?:(?:${TITRES})\\s+)?\\p{Lu}[\\p{L}'’-]+(?:\\s+(?:de\\s+|d['’]|du\\s+|van\\s+|von\\s+|Le\\s+|La\\s+)?\\p{Lu}[\\p{L}'’-]+){0,2}`;
-const ADJ = `vieux|vieil|vieille|jeune|petit|petite|grand|grande|gros|grosse|bon|bonne|pauvre|autre|premier|première|seconde?`;
-const ROLE = `(?:(?:le|la|les|un|une|son|sa|mon|ma|ton|ta|notre|votre|leur)\\s+|l['’])(?:(?:${ADJ})\\s+)?[\\p{Ll}-]{3,}`;
-const PRON = 'ils|elles|il|elle|je|on';
-const CLIT = `(?:(?:se|me|te|lui|leur|nous|vous)\\s+|[smtl]['’]\\s*){0,2}`;
-const INCISE = new RegExp(`^(?:${CLIT}(?:${VERBES})(?:-t)?-(?<p1>${PRON})|${CLIT}(?:a|ai|avait|avais|est|était|suis|étais)(?:-t)?-(?<p2>${PRON})\\s+(?:${PARTICIPES})|${CLIT}(?:${VERBES})\\s+(?:(?:alors|enfin|aussitôt|soudain|encore|à son tour|tout bas|à voix basse|à mi-voix|\\p{Ll}{3,}ment)\\s+){0,2}(?<q1>${NOM}|${ROLE})|${CLIT}(?:a|avait)\\s+(?:${PARTICIPES})\\s+(?<q2>${NOM}|${ROLE}))(?![\\p{L}])`, 'u');
-const SUITE_INCISE = /^\s*(?:en\s+\p{L}+ant\b|tout en\b|d['’]une?\s+(?:ton|voix|air|petite|geste|signe)|d['’]un\b|la voix\b|le regard\b|les yeux\b|l['’]air\b|avant de\b|après avoir\b|puis\b|tandis que\b|qui\b|sans \p{L}+er\b|(?:soudain |visiblement |encore |un peu |très |tout |toute |presque )*(?:furieu|étonné|surpris|stupéf|amusé|agacé|inquiet|inquièt|effray|terrifi|ravi|soulagé|gêné|embarrassé|vexé|triste|joyeu|ému|résign|songeu|pensi|hésitant|moqueu|méfian|indigné|exaspér|excédé|incrédule|rassuré|essoufflé|impassible|imperturbable|glacial)\p{L}*\s*[.,:;!…])/u;
-const ABREV = /(?:^|[\s(«])(?:M|MM|Mr|Mrs|Dr|St|Ste|etc|cf|p|vol|av|\p{Lu})\.$/u;
-const PASSE = /^(?:(?:se|le|la|les|lui|leur|y|en|ne)\s+|[slnm]['’])*(?:(?!\p{L}*(?:er|[^aeiou]ir|dr|vr|ur|rr)a\b)\p{L}{3,}a|prit|reprit|mit|sourit|sortit|sentit|vit|tendit|rendit|entendit|descendit|ouvrit|partit|voulut|parut|eut|fut|vint|revint|tint|secoua|haussa|hocha)(?![\p{L}])/u;
-
-const PRENOMS_F = new Set('marie jeanne anne louise emma julie sophie claire camille alice léa manon chloé inès sarah laura lucie juliette charlotte élise hélène catherine isabelle nathalie sylvie valérie véronique martine monique françoise jacqueline nicole christine sandrine céline aurélie émilie élodie pauline mathilde margaux agathe rose jade lola zoé éva nina anna clara victoire adèle suzanne simone odette yvette colette ginette madeleine marguerite thérèse germaine henriette joséphine agnès brigitte dominique florence delphine caroline virginie stéphanie karine béatrice bénédicte solène maëlle gaëlle cosette fantine éponine emily elizabeth mary jane kate susan helen margaret hermione ginny amélie estelle iris ines esther judith muriel'.split(' '));
-const PRENOMS_M = new Set('pierre jean paul jacques louis michel andré philippe claude antoine nicolas thomas alexandre julien guillaume maxime lucas hugo léo gabriel arthur jules adam raphaël ethan noah tom théo mathieu matthieu luc marc étienne françois charles henri georges marcel rené robert roger raymond bernard gérard daniel christian patrick alain stéphane laurent frédéric olivier éric bruno pascal didier thierry sébastien david benjamin vincent romain baptiste clément victor émile gustave auguste edmond maurice lucien fernand gaston basile côme john james william harry george peter david sam jack ben joe mike dominique andrea luca nikita sacha joshua elie jérémie'.split(' '));
-const ROLES_F = /^(?:femme|fille|fillette|mère|sœur|grand-mère|tante|cousine|dame|reine|vieille|amie|épouse|voisine|infirmière|serveuse)$/;
-
+// Outils partagés par les règles de chaque langue
 const net = s => s.replace(/[\s\u00a0\u202f]+/g, ' ').trim();
 const maj = s => s[0].toUpperCase() + s.slice(1);
+const ABREV = /(?:^|[\s(«“‘"])(?:M|MM|Mr|Mrs|Ms|Messrs|Prof|Capt|Sgt|Col|Lt|Gen|Rev|Jr|Sr|Dr|St|Ste|etc|cf|p|vol|av|г|гг|ул|им|стр|т\.\s?е|т\.\s?д|т\.\s?п|\p{Lu})\.$/u;
+const abreviation = t => ABREV.test(t);
 
 // --- Découpage en phrases (le texte d'origine est conservé tel quel) ---
 function phrases(t, max = 230) {
   const res = [];
   let debut = 0;
-  const re = /(?:[.!?…]+[\s\u00a0\u202f]*[»”")]*|:)\s+(?=[\p{Lu}«“"(—–\d])/gu;
+  const re = /(?:[.!?…]+[\s\u00a0\u202f]*[»”’")]*|:)\s+(?=[\p{Lu}«“‘„"(—–\d])/gu;
   for (let m; (m = re.exec(t));) {
     const avant = t.slice(debut, m.index + 1);
-    if (t[m.index] === '.' && ABREV.test(avant)) continue;
+    if (t[m.index] === '.' && abreviation(avant)) continue;
     if (avant.trim().length < 2) continue;
     res.push(t.slice(debut, m.index + m[0].length)); debut = m.index + m[0].length;
   }
@@ -351,10 +385,265 @@ function phrases(t, max = 230) {
   });
 }
 
+return { net, maj, abreviation, phrases };
+})();
+// ===== js/analyse/anglais.js =====
+const m5 = (() => {
+// Règles de l'anglais : guillemets doubles ou simples, « said John » / « John said », et le geste qui désigne celui qui parle
+// dans le même paragraphe (“No.” Mary shook her head.). Un paragraphe = un seul locuteur, sauf indication contraire.
+const { net, maj, phrases } = m4;
+
+const V = `said|says|say|asked|asks|ask|replied|replies|answered|answers|cried|cries|shouted|shouts|yelled|yells|whispered|whispers|murmured|murmurs|muttered|mutters|mumbled|exclaimed|declared|announced|added|adds|continued|continues|went on|repeated|insisted|demanded|snapped|growled|hissed|sighed|sighs|laughed|laughs|chuckled|giggled|sobbed|gasped|groaned|moaned|screamed|screams|called|calls|began|agreed|admitted|explained|explains|observed|remarked|suggested|warned|begged|pleaded|protested|retorted|returned|responded|inquired|enquired|wondered|thought|told|tells|ordered|commanded|barked|roared|bellowed|croaked|stammered|stuttered|breathed|drawled|interrupted|interjected|put in|cut in|broke in|persisted|concluded|confessed|conceded|objected|promised|swore|cursed|grumbled|grunted|scoffed|sneered|teased|joked|quipped|purred|cooed|urged|pressed|prompted|ventured|offered|noted|pointed out|corrected|finished|echoed|mused|reflected|snarled|spat|shrieked|squealed|wailed|whimpered|whined|smiled|grinned|nodded|shrugged|chimed in|blurted|burst out|assured|informed|reminded|greeted|hollered|thundered|rasped|wheezed|sniffed|snorted|crooned|chirped|recited|lied|vowed|coaxed|soothed|scolded|chided`;
+const TITRES = 'Mr\\.?|Mrs\\.?|Ms\\.?|Miss|Master|Dr\\.?|Doctor|Professor|Prof\\.?|Sir|Lord|Lady|Dame|Captain|Capt\\.|Colonel|Major|General|Sergeant|Inspector|Detective|Officer|Father|Mother|Sister|Brother|Uncle|Aunt|Auntie|King|Queen|Prince|Princess|Judge|Reverend';
+const MOT = `(?:\\p{Lu}[\\p{L}-]+|\\p{Lu})(?:['’]\\p{Lu}[\\p{L}-]+)?(?!['’]s)(?![\\p{L}-])`;
+const NOM = `(?:[Tt]he\\s+)?(?:(?:${TITRES})\\s+)?${MOT}(?:\\s+(?:(?:de|van|von|du|la|le)\\s+)?${MOT}){0,2}`;
+const ADJ = 'old|young|little|big|tall|small|short|fat|thin|other|first|second|third|poor|dear|good|elderly|blonde?|dark|red-haired|bearded|police|taxi|bus|prison|ticket|head|chief|older|younger|eldest|youngest|new|strange';
+const ROLE = `(?:the|a|an|his|her|my|our|their|your|The|A|An|His|Her|My|Our|Their)\\s+(?:(?:${ADJ})\\s+){0,2}[a-z][a-z-]{2,}`;
+const PRON = 'he|she|I|they|we|He|She|They|We';
+const ADV = `(?:had|has|have|then|only|just|merely|simply|finally|at last|again|also|almost|even|suddenly|\\p{Ll}{2,}ly)`;
+const APRES = new RegExp(`^[\\s,—–-]*(?:(?:${V})\\s+(?:${ADV}\\s+)?(?<a>${PRON}|${ROLE}|${NOM})(?![\\p{L}])|(?<b>${PRON}|${ROLE}|${NOM})\\s+(?:${ADV}\\s+){0,2}(?:${V})(?![\\p{L}]))`, 'u');
+const DEDANS = new RegExp(`(?<![\\p{L}’'])(?<b>${PRON}|${ROLE}|${NOM})\\s+(?:${ADV}\\s+){0,2}(?:${V})(?![\\p{L}])`, 'gu');
+const DEBUT = new RegExp(`^[\\s—–]*(?:(?:Then|And|But|So|Suddenly|Finally|At last|Slowly|Quickly|Again),?\\s+)?(?<b>${PRON}|${ROLE}|${NOM})\\s+(?=\\p{Ll})`, 'u');
+const FAUX = new Set('The A An And But Then When While As If It There Here This That These Those What Why How Where Who Which No Yes Not Now After Before In On At For With From His Her My Their Our Its Your Once Still Just Even Only Oh Well Suddenly Finally Somewhere Something Someone Somebody Nobody Everyone Everybody Nothing Everything Both All Some Another Each Every Outside Inside Behind Above Below Maybe Perhaps Again Today Tomorrow Yesterday Tonight By Of To So Or Nor Yet Until Since Because Though Although Without Within Under Over Through Across Neither Either Instead Meanwhile Later Slowly Quickly One Two Three Chapter Part God Monday Tuesday Wednesday Thursday Friday Saturday Sunday'.split(' '));
+
+const FEMMES = new Set('mary jane anne ann anna emma emily elizabeth eliza lizzie beth kate katie katherine catherine kathy susan sue helen margaret maggie hermione ginny sarah sara laura lucy julia julie juliet charlotte alice rose grace claire clara victoria diana dorothy ellen ella eleanor nora norah nancy molly polly sally betty ruth rachel rebecca becky jennifer jenny jessica amy amanda linda lisa barbara carol caroline carrie christine karen patricia patsy sandra donna sharon michelle kimberly deborah debbie stephanie melissa nicole angela brenda pamela martha frances virginia teresa judith judy joan joyce gloria evelyn jean cheryl megan andrea hannah jacqueline abigail abby olivia sophia sophie isabella isabel bella ava mia chloe zoe lily daisy violet iris ivy hazel ruby pearl scarlett arya sansa daenerys cersei katniss agnes agatha edith esther harriet henrietta josephine jo meg marian miranda phoebe penelope penny ophelia portia rosalind tess vera wendy winifred fanny lydia kitty georgiana bridget fiona heather holly joanna leah lena lola lorna louise mabel madeleine maria marie matilda mildred miriam monica naomi natalie natasha pauline peggy priscilla queenie rosa rosemary roxanne sabrina selina serena sheila shirley sonia stella susannah sylvia tabitha tina trudy ursula valerie yvonne zelda'.split(' '));
+const HOMMES = new Set('john james william will bill billy robert bob bobby michael mike david richard dick joseph joe thomas tom tommy charles charlie christopher chris daniel dan danny matthew matt anthony tony mark paul steven stephen steve andrew andy kenneth ken george joshua josh kevin brian edward ed eddie ted ronald ron timothy tim jason jeffrey jeff ryan jacob jake gary nicholas nick eric jonathan jon stephen larry justin scott brandon benjamin ben samuel sam gregory greg alexander alex patrick pat frank raymond ray jack dennis jerry tyler aaron henry harry peter pete adam zachary nathan walter kyle harold carl arthur gerald roger keith jeremy lawrence sean christian albert al willie jesse alfred fred freddie oliver oscar oswald simon sherlock watson luke leo louis lewis martin max neville nigel noah owen philip phil ralph ron rupert sebastian sidney stanley toby victor vincent wesley winston ernest edgar edmund ebenezer hugh ivan isaac ian humphrey horace hector gilbert geoffrey frodo gandalf draco albus severus sirius hamlet romeo dorian heathcliff'.split(' '));
+const ROLES_F = /(?:woman|girl|lady|mother|mom|mum|mama|sister|aunt|queen|daughter|wife|grandmother|grandma|nurse|waitress|witch|princess|duchess|countess|maid|governess|landlady|hostess|widow|niece|actress|mistress|housekeeper|bride|nun)$/;
+const reTitre = new RegExp(`^(${TITRES})\\s+`, 'u');
+const FEM_TITRE = /^(?:Mrs|Ms|Miss|Lady|Dame|Mother|Sister|Aunt|Auntie|Queen|Princess)/, NEUTRE_TITRE = /^(?:Dr|Doctor|Prof|Judge|Captain|Capt|Detective|Officer|Inspector|Sergeant)/;
+
+const lireSujet = brut => {
+  const n = net(brut);
+  if (/^(?:he|she|I|they|we)$/i.test(n) && n !== 'i') return { pron: n === 'I' ? 'je' : { he: 'il', she: 'elle' }[n.toLowerCase()] || 'autre' };
+  if (/^[Tt]he\s+\p{Lu}/u.test(n)) return { nom: n.replace(/^the\s+/i, '') };          // « said the Colonel »
+  if (/^(?:the|a|an|his|her|my|our|their|your)\s/i.test(n)) return { nom: n[0].toLowerCase() + n.slice(1) };
+  const mots = n.split(' ');
+  while (mots.length && FAUX.has(mots[0])) mots.shift();             // « Then Mary said »
+  return mots.length ? { nom: mots.join(' ') } : null;
+};
+
+// Repère les guillemets : renvoie [[début, fin, contenu, fermé]]
+function citations(p, simple, suite) {
+  const l = [];
+  if (!simple) {
+    const re = /“([^”]*)(”|$)|"([^"]*)("|$)/g;
+    for (let m; (m = re.exec(p));) { if (!m[0]) break; l.push([m.index, re.lastIndex, net(m[1] ?? m[3] ?? ''), !!(m[2] || m[4])]); if (re.lastIndex >= p.length) break; }
+    return l;
+  }
+  const ouvre = /(?:^|(?<=[\s(—–]))[‘'](?=[\p{L}\d“"—–.…])/gu;
+  for (let m; (m = ouvre.exec(p));) {
+    const reste = p.slice(m.index + 1);
+    const terme = m.index && reste.match(/^[^’']{1,30}?\p{L}[’'](?=[\s,.;:)])/u);
+    if (terme && terme[0].split(' ').length <= 3 && !/[,.!?…—-][’']$/.test(terme[0])) { ouvre.lastIndex = m.index + 1 + terme[0].length; continue; }
+    const f = reste.search(/[.,!?…—–-][’'](?!\p{L})/u);
+    if (f < 0) { if (!m.index) l.push([0, p.length, net(reste), false]); break; }
+    l.push([m.index, m.index + f + 3, net(reste.slice(0, f + 1)), true]); ouvre.lastIndex = m.index + f + 3;
+  }
+  return l;
+}
+
+function decouper(p, etat) {
+  const s = [], l = citations(p, etat.simple);
+  const suite = etat.ouvert && l.length && l[0][0] === 0 ? etat.ouvert : null;
+  etat.ouvert = null;
+  let debut = 0, tour = suite, avantTout = '';
+  const marque = q => /[.,!?…—–-]$/.test(q);
+  for (const [a, b, q, ferme] of l) {
+    const avant = p.slice(debut, a), apres = p.slice(b), suivant = l.find(x => x[0] >= b)?.[0] ?? p.length, entre = p.slice(b, suivant);
+    const tag = APRES.exec(entre), annonce = /[,:]\s*$/.test(avant);
+    const milieu = avant.trim() && !/[,:;.!?…—–”’"]\s*$/.test(avant);
+    if (!q || (!ferme && a) || (!tag && (milieu || (!marque(q) && !annonce)) && !(!ferme && !a))) continue;
+    const qui = tag && lireSujet(tag.groups.a || tag.groups.b);
+    if (avant) s.push({ t: avant, tour: null });
+    if (!tour) tour = {};
+    else if (qui?.nom && tour.sujet?.nom && tour.direct && qui.nom !== tour.sujet.nom) tour = {};
+    if (qui && !tour.direct) { tour.sujet = qui; tour.direct = true; }
+    s.push({ t: p.slice(a, b), tour }); debut = b; avantTout += avant;
+    if (!ferme) etat.ouvert = tour;
+  }
+  if (!s.length) return [{ t: p, tour: null }];
+  if (debut < p.length) s.push({ t: p.slice(debut), tour: null });
+  if (tour && !tour.sujet) {
+    // « John turned and said, “No.” » puis « “No.” John shook his head. »
+    const der = phrases(avantTout).at(-1) || '', dits = [...der.matchAll(DEDANS)], k = s.findIndex(x => x.tour);
+    let d = dits.at(-1) && lireSujet(dits.at(-1).groups.b);
+    if (!d && k && new RegExp(`(?:and|then|,)\\s+(?:${ADV}\\s+)?(?:${V})(?![\\p{L}])[^.!?]*[,:]\\s*$`, 'u').test(der)) { const m = DEBUT.exec(der); d = m && lireSujet(m.groups.b); }
+    if (d) tour.sujet = d;
+    else for (const t of [s.slice(k + 1).filter(x => !x.tour).map(x => x.t).join(' '), der]) {
+      const m = DEBUT.exec(t), g = m && lireSujet(m.groups.b);
+      if (g && g.pron !== 'autre') { tour.geste = g; break; }
+    }
+  }
+  return s;
+}
+
+const anglais = {
+  code: 'en', reTitre, decouper,
+  reTitres: () => new RegExp(`(?<!\\p{L})(?:${TITRES})\\s+${MOT}`, 'gu'),
+  // Guillemets simples ou doubles ? On regarde ce que le livre utilise pour ouvrir ses paragraphes.
+  preparer(chapitres) { let s = 0, d = 0; for (const c of chapitres) for (const p of c.paras) if (/^[‘']/.test(p)) s++; else if (/^[“"]/.test(p)) d++; return { simple: s > d, ouvert: null }; },
+  genre(nom) {
+    const t = nom.match(reTitre)?.[1] || '';
+    if (FEM_TITRE.test(t)) return 'f';
+    if (t && !NEUTRE_TITRE.test(t)) return 'm';
+    const p = nom.replace(reTitre, '').split(/[\s-]/)[0].toLowerCase();
+    return FEMMES.has(p) ? 'f' : HOMMES.has(p) ? 'm' : /(?:a|ie|elle|ette|ine|lyn|een)$/.test(p) ? 'f' : 'm';
+  },
+  depuisRole(r) { const n = r.replace(/^(?:the|a|an|his|her|my|our|their|your)\s+/i, ''); return { nom: maj(n), genre: ROLES_F.test(n) ? 'f' : 'm' }; },
+  debutPronom: t => { const m = t.match(/^\s*(He|She)(?!\p{L})/u)?.[1]; return m === 'She' ? 'f' : m ? 'm' : null; },
+  pronomAnnonce: t => { const m = t.match(/(?:^|\s)(he|she)\s/i)?.[1].toLowerCase(); return m === 'she' ? 'f' : m ? 'm' : null; },
+  certain: n => reTitre.test(n + ' ') || FEMMES.has(n.split(' ')[0].toLowerCase()) || HOMMES.has(n.split(' ')[0].toLowerCase()),
+  nomPossible: n => !FAUX.has(n.split(' ')[0]),
+};
+
+return { anglais };
+})();
+// ===== js/analyse/russe.js =====
+const m6 = (() => {
+// Règles du russe : tirets de dialogue, mots de l'auteur (« — Нет, — сказала Мария, — не пойду. »), guillemets «ёлочки».
+// Le verbe au passé donne le genre (сказал / сказала) et le nominatif désigne le sujet : on s'en sert pour savoir qui parle.
+const { net, maj } = m4;
+
+const PASSE = '(?:сказа|спроси|переспроси|спрашива|ответи|отвеча|говори|проговори|заговори|договори|крикну|вскрикну|закрича|крича|вскрича|выкрикну|прокрича|заора|воскликну|шепну|прошепта|шепта|зашепта|пробормота|бормота|буркну|добави|прибави|продолжи|продолжа|повтори|повторя|возрази|замети|объяви|объясни|пояснил|поясни|заяви|подтверди|согласи|призна|предложи|попроси|потребова|приказа|веле|скомандова|позва|окликну|перебил|переби|прерва|вздохну|вздыха|усмехну|улыбну|засмея|рассмея|смея|хихикну|хохотну|расхохота|захохота|хмыкну|фыркну|рявкну|прорыча|рыча|прошипе|процеди|проворча|ворча|всхлипну|простона|застона|взмоли|умоля|удиви|изуми|поинтересова|осведоми|уточни|напомни|предупреди|пообеща|обеща|поклял|пожалова|подхвати|вмеша|вставил|встави|начал|нача|закончи|заключи|подума|реши|рассуди|протяну|выдохну|выдави|отозва|откликну|кивну|огрызну|отреза|настаива|успокои|утеши|поправи|пошути|съязви|проскрипе|прохрипе|хрипе|пропе|завопи|взвизгну|взреве|пролепета|промямли|поздорова|поприветствова|попроща|рассказа|сообщи|доложи|выпали|бросил|броси|кину|обрати|произнес|изрек|посоветова|возмути|рассерди|обрадова|испуга|заме[тч]а|интересова|велича)';
+const DIRE = new RegExp(`^(?:(?:${PASSE})(?<g>лась|лся|ла|л|ли|лись)|(?<m>произн[её]с|изр[её]к)|(?<f>произнесла|изрекла)|(?:говорит|спрашивает|отвечает|кричит|шепчет|бормочет|продолжает|добавляет|повторяет|замечает|вздыхает|улыбается|смеётся|смеется|думает|говорю|отвечаю|спрашиваю|кричу|шепчу))$`, 'u');
+const VERBE = /^\p{Ll}{2,}(?:(?:а|я|и|е|ё|о|у|ы)(?:л|ла|лся|лась))$/u;
+const NOMS_L = new Set('стол пол угол зал мол дул стул школа скала сила зала стрела смола пчела игла метла пила жила стола пола тепло стекло было село'.split(' '));
+const APRES_VERBE_VIDE = new Set('ему ей им мне нам вам тебе вслух вдруг опять снова уже ещё еще тут там так вот же бы только лишь потом затем наконец сразу тотчас сейчас теперь вновь почти чуть едва себе про сквозь вслед в на с со у к ко о об от до из за под над при по без для через между перед и а но или что как когда если чтобы не ни его её ее их меня нас вас тебя сам сама всё все это сквозь вполголоса шёпотом шепотом хором наперебой'.split(' '));
+const DEBUTS = new Set('Потом Затем Наконец Вдруг Тут Там Тогда Теперь Здесь Но И А Да Нет Так Вот Как Когда Если Это Все Всё Никто Кто Что Где Куда Почему Зачем Опять Снова Уже Ещё Еще Только Лишь После До В На С Со У К О От Из За Под По Без Для Не Ни Его Её Ее Их Мой Моя Наш Ваш Глава Часть Они Мы Вы Ты Через Между Перед Впрочем Однако Может Конечно Сегодня Завтра Вчера Господи Боже'.split(' '));
+const PRON = { он: ['il', 'm'], она: ['elle', 'f'], я: ['je', null] };
+const TIRET = '[—–―-]';
+
+const genreVerbe = v => /(?:ла|лась)$/.test(v) ? 'f' : /(?:л|лся|с|к)$/.test(v) ? 'm' : null;
+const adverbe = m => /(?:о|е|и|ски|я|в|вши|вшись|ясь|учи|ючи)$/.test(m);
+const nomRole = (m, g) => !APRES_VERBE_VIDE.has(m) && m.length > 2 && (g === 'f' ? /(?:а|я|ь)$/.test(m) && !/(?:вая|ая|яя|ясь|ая)$/.test(m) : /[бвгджзклмнпрстфхцчшщйь]$/.test(m) && !/(?:ом|ем|ём|ым|им|ой|ей|ью|ах|ях|ов|ев|ый|ий)$/.test(m) || /^(?:мужчина|дедушка|дядя|юноша|старшина|папа|судья|слуга)$/.test(m));
+
+// Lit « сказал тихо Иван Петрович », « Мария покачала головой », « ответила девушка »
+function sujetRusse(texte) {
+  const clause = texte.replace(/^[\s,—–-]+/, '').match(/^[^.!?…;:]*/)[0], mots = clause.match(/[\p{L}-]+|,/gu) || [];
+  const mot = i => mots[i] || '';
+  let k = -1;
+  for (let i = 0; i < Math.min(mots.length, 7); i++) if (DIRE.test(mot(i).toLowerCase())) { k = i; break; }
+  const dire = k >= 0;
+  if (!dire) for (let i = 0; i < Math.min(mots.length, 6); i++) if (VERBE.test(mot(i)) && !NOMS_L.has(mot(i))) { k = i; break; }
+  if (k < 0) return null;
+  const verbe = mot(k).toLowerCase(), g = genreVerbe(verbe), pluriel = /(?:ли|лись)$/.test(verbe);
+  const nomComplet = i => { let n = mot(i); for (let j = i + 1; j < i + 3 && /^\p{Lu}\p{Ll}+/u.test(mot(j)); j++) n += ' ' + mot(j); return n; };
+  if (pluriel) return { pron: 'autre', dire };
+  // sujet avant le verbe
+  for (let i = 0; i < k; i++) {
+    const m = mot(i), p = PRON[m.toLowerCase()];
+    if (p) return { pron: p[0], genre: p[1] || g, dire };
+    if (/^\p{Lu}\p{Ll}+/u.test(m) && !DEBUTS.has(m) && !(i === 0 && /(?:о|е)$/.test(m))) return { nom: nomComplet(i), genre: g, dire, sur: i > 0 || (dire && k <= 2) };
+  }
+  if (k > 0 && nomRole(mot(k - 1).toLowerCase(), g) && /^(?:\p{L}+(?:ый|ий|ой|ая|яя)|\p{L}+)$/u.test(mot(0)) && k <= 2 && !DEBUTS.has(mot(0)))
+    return { nom: mots.slice(0, k).join(' ').toLowerCase(), genre: g, dire, sur: dire };
+  // sujet après le verbe
+  for (let i = k + 1; i < Math.min(mots.length, k + 6); i++) {
+    const m = mot(i), bas = m.toLowerCase(), p = PRON[bas];
+    if (m === ',') break;
+    if (p) return { pron: p[0], genre: p[1] || g, dire };
+    if (/^\p{Lu}\p{Ll}+/u.test(m)) return { nom: nomComplet(i), genre: g, dire, sur: dire };
+    if (/(?:ый|ий|ой|ая|яя)$/.test(m) && mot(i + 1) !== ',' && nomRole(mot(i + 1), g)) return { nom: m + ' ' + mot(i + 1), genre: g, dire, sur: dire };
+    if (dire && nomRole(m, g)) return { nom: m, genre: g, dire, sur: true };
+    if (!APRES_VERBE_VIDE.has(bas) && !adverbe(bas)) break;
+  }
+  return dire ? { pron: g === 'f' ? 'elle' : g === 'm' ? 'il' : 'autre', genre: g, dire } : null;
+}
+
+// Après un tiret, est-ce l'auteur qui reprend la parole ?
+function auteur(reste, ponctuation) {
+  const s = sujetRusse(reste);
+  if (!s) return null;
+  const minuscule = /^\p{Ll}/u.test(reste);
+  if (minuscule) return s.dire || /[,!?…]/.test(ponctuation) ? s : null;
+  return /[.!?…»]/.test(ponctuation) ? s : null;
+}
+const noter = (tour, s) => {
+  if (!s || tour.sujet) return;
+  const x = { nom: s.nom, pron: s.pron, genre: s.genre };
+  if (s.dire && (s.pron || s.sur)) tour.sujet = x; else tour.geste ||= x;
+};
+
+function repliqueTiret(p, sortie) {
+  const tour = {}, re = new RegExp(`([,.!?…:;»])[\\s\\u00a0]+${TIRET}[\\s\\u00a0]+`, 'gu');
+  let debut = 0, parle = true;
+  for (let m; (m = re.exec(p));) {
+    const i = m.index + m[0].length, coupe = m.index + 1;
+    if (parle) {
+      const s = auteur(p.slice(i), m[1]);
+      if (!s) continue;
+      sortie.push({ t: p.slice(debut, coupe), tour }); noter(tour, s); debut = coupe; parle = false;
+    } else { sortie.push({ t: p.slice(debut, coupe), tour: null }); debut = coupe; parle = true; }
+  }
+  if (debut < p.length) sortie.push({ t: p.slice(debut), tour: parle ? tour : null });
+}
+
+function decouper(p) {
+  const s = [];
+  if (/^(?:[—–―][\s\u00a0]*|-[\s\u00a0]+)\S/.test(p)) { repliqueTiret(p, s); return s; }
+  const deux = p.match(/^[^«"“„]*?:[\s\u00a0]+(?=[—–―][\s\u00a0])/);     // Иван спросил: — Ты идёшь?
+  if (deux) { s.push({ t: deux[0], tour: null }); const k = s.length; repliqueTiret(p.slice(deux[0].length), s); const t = s.slice(k).find(x => x.tour)?.tour; if (t && !t.sujet) t.annonce = deux[0]; return s; }
+  const re = /«([^»]*)(»|$)|„([^“”]*)([“”]|$)|“([^”]*)(”|$)|"([^"]*)(")/gu;
+  let debut = 0, tour = null;
+  for (let m; (m = re.exec(p));) {
+    if (!m[0]) break;
+    const q = net(m[1] ?? m[3] ?? m[5] ?? m[7] ?? ''), avant = p.slice(debut, m.index), apres = p.slice(re.lastIndex);
+    const t = apres.match(new RegExp(`^[\\s\\u00a0]*([,.]?)[\\s\\u00a0]*${TIRET}[\\s\\u00a0]+`, 'u'));
+    const s2 = t && auteur(apres.slice(t[0].length), t[1] === '.' ? '.' : ','), annonce = /:\s*$/.test(avant);
+    if (!q || !(s2 || annonce || (/[.!?…]$/.test(q) && (!avant.trim() || q.split(' ').length > 3)))) continue;
+    if (avant) s.push({ t: avant, tour: null });
+    if (!tour || (avant.trim() && !new RegExp(`${TIRET}\\s*$`, 'u').test(avant))) tour = {};
+    if (annonce) tour.annonce = avant;
+    noter(tour, s2);
+    s.push({ t: m[0], tour }); debut = re.lastIndex;
+  }
+  if (debut < p.length) s.push({ t: p.slice(debut), tour: null });
+  return s;
+}
+
+const FEMMES = /^(?:Любовь|Нинель|Рахиль|Эсфирь|Юдифь)$/, HOMMES = /^(?:Никита|Илья|Кузьма|Фома|Лука|Савва|Саша|Женя|Миша|Гриша|Паша|Ваня|Петя|Коля|Вася|Костя|Митя|Витя|Лёша|Леша|Алёша|Алеша|Серёжа|Сережа|Дима|Вова|Боря|Гена|Юра|Стёпа|Степа|Федя|Сеня|Толя|Данила|Гаврила|Дядя|Папа|Дедушка|Емеля|Яша|Лёва|Лева|Гоша|Тёма|Рома|Слава)$/;
+const russe = {
+  code: 'ru', reTitre: /^(г-н|г-жа|господин|госпожа|доктор|профессор|капитан|граф|графиня|князь|княгиня|княжна|дядя|тётя|тетя|Дядя|Тётя|Тетя)\s+/u, decouper,
+  reTitres: () => null, preparer: () => ({}),
+  genre(nom) { const p = nom.split(' ')[0]; return FEMMES.test(p) ? 'f' : HOMMES.test(p) ? 'm' : /(?:а|я)$/.test(p) || /(?:вна|чна)$/.test(nom) ? 'f' : 'm'; },
+  depuisRole: (r, g) => ({ nom: maj(r), genre: g || (/(?:а|я)$/.test(r) ? 'f' : 'm') }),
+  debutPronom: t => { const m = t.match(/^\s*(Он|Она)(?!\p{L})/u)?.[1]; return m === 'Она' ? 'f' : m ? 'm' : null; },
+  pronomAnnonce: t => { const m = t.match(/(?:^|\s)(он|она)(?!\p{L})/iu)?.[1].toLowerCase(); return m === 'она' ? 'f' : m ? 'm' : null; },
+  nomPossible: n => !DEBUTS.has(n.split(' ')[0]),
+};
+
+return { sujetRusse, russe };
+})();
+// ===== js/analyse/dialogues.js =====
+const m7 = (() => {
+// Repère les répliques, les incises (« dit Marie ») et qui parle.
+// Règles d'écriture françaises : tirets, guillemets, inversion verbe-sujet, alternance des répliques.
+
+const { trouverTon } = m3;
+const { net, maj, phrases, abreviation } = m4;
+const { anglais } = m5;
+const { russe } = m6;
+
+const VERBES = `interpella|interpellai|interpelle|apostropha|héla|invectiva|sermonna|réprimanda|gourmanda|rabroua|rassura|consola|encouragea|félicita|taquina|défia|provoqua|questionne|somma|pressa|implore|vociféra|fulmina|tempêta|ragea|pesta|cracha|aboya|beugla|geignit|pleura|pleurnicha|hoqueta|bafouilla|bougonne|maugréa|ronchonna|chantonna|minauda|jubila|triompha|trancha|décréta|décida|martela|asséna|exigea|intima|concéda|convint|admet|nia|démentit|certifia|garantit|informa|signala|constata|nuança|résuma|raconta|confia|révéla|opina|hasarda|risqua|tenta|hésita|persifla|ironise|gloussa|pouffa|salua|accueillit|remercia|excusai|lâche|dit|dis|fit|fis|demanda|demandai|demande|répondit|répondis|répond|répliqua|répliquai|ajouta|ajoutai|ajoute|reprit|repris|reprend|poursuivit|continua|cria|criai|crie|hurla|murmura|murmurai|murmure|chuchota|chuchotai|souffla|soufflai|souffle|soupira|soupirai|soupire|s'exclama|exclama|exclamai|écria|écriai|écrie|lança|lançai|lance|déclara|déclarai|déclare|affirma|assura|expliqua|expliquai|explique|précisa|précisai|insista|insistai|rétorqua|rétorquai|riposta|protesta|protestai|objecta|admit|avoua|avouai|reconnut|confirma|annonça|annonçai|conclut|remarqua|remarquai|observa|nota|suggéra|proposa|proposai|ordonna|commanda|supplia|implora|gémit|grogna|grommela|marmonna|bougonna|bredouilla|balbutia|bégaya|gronda|ricana|plaisanta|ironisa|railla|songea|pensa|pensai|interrogea|interrompit|coupa|renchérit|acquiesça|approuva|appela|sanglota|glissa|lâcha|articula|enchaîna|commenta|compléta|corrigea|rappela|répéta|répétai|promit|jura|menaça|prévint|avertit|s'enquit|enquit|étonna|inquiéta|indigna|emporta|impatienta|excusa|esclaffa|moqua|disait|demandait|répondait|criait|murmurait|ajoutait|répétait|soupirait|questionna|tonna|rugit|siffla|susurra|sourit|rit`.replace(/s'/g, '');
+const PARTICIPES = `dit|fait|demandé|répondu|répliqué|ajouté|repris|crié|hurlé|murmuré|chuchoté|soufflé|soupiré|lancé|déclaré|expliqué|précisé|insisté|rétorqué|protesté|avoué|annoncé|conclu|remarqué|proposé|répété|exclamé|écrié|continué|poursuivi|grogné`;
+const TITRES = `M\\.|Mr\\.?|Mme|Mlle|Monsieur|Madame|Mademoiselle|Docteur|Dr|Maître|Père|Mère|Frère|Sœur|Oncle|Tante|Capitaine|Commissaire|Inspecteur|Inspectrice|Lord|Lady|Sir|Miss|Mister|Mrs\\.?`;
+const NOM = `(?:(?:${TITRES})\\s+)?\\p{Lu}[\\p{L}'’-]+(?:\\s+(?:de\\s+|d['’]|du\\s+|van\\s+|von\\s+|Le\\s+|La\\s+)?\\p{Lu}[\\p{L}'’-]+){0,2}`;
+const ADJ = `vieux|vieil|vieille|jeune|petit|petite|grand|grande|gros|grosse|bon|bonne|pauvre|autre|premier|première|seconde?`;
+const ROLE = `(?:(?:le|la|les|un|une|son|sa|mon|ma|ton|ta|notre|votre|leur)\\s+|l['’])(?:(?:${ADJ})\\s+)?[\\p{Ll}-]{3,}`;
+const PRON = 'ils|elles|il|elle|je|on';
+const CLIT = `(?:(?:se|me|te|lui|leur|nous|vous)\\s+|[smtl]['’]\\s*){0,2}`;
+const INCISE = new RegExp(`^(?:${CLIT}(?:${VERBES})(?:-t)?-(?<p1>${PRON})|${CLIT}(?:a|ai|avait|avais|est|était|suis|étais)(?:-t)?-(?<p2>${PRON})\\s+(?:${PARTICIPES})|${CLIT}(?:${VERBES})\\s+(?:(?:alors|enfin|aussitôt|soudain|encore|à son tour|tout bas|à voix basse|à mi-voix|\\p{Ll}{3,}ment)\\s+){0,2}(?<q1>${NOM}|${ROLE})|${CLIT}(?:a|avait)\\s+(?:${PARTICIPES})\\s+(?<q2>${NOM}|${ROLE}))(?![\\p{L}])`, 'u');
+const SUITE_INCISE = /^\s*(?:en\s+\p{L}+ant\b|tout en\b|d['’]une?\s+(?:ton|voix|air|petite|geste|signe)|d['’]un\b|la voix\b|le regard\b|les yeux\b|l['’]air\b|avant de\b|après avoir\b|puis\b|tandis que\b|qui\b|sans \p{L}+er\b|(?:soudain |visiblement |encore |un peu |très |tout |toute |presque )*(?:furieu|étonné|surpris|stupéf|amusé|agacé|inquiet|inquièt|effray|terrifi|ravi|soulagé|gêné|embarrassé|vexé|triste|joyeu|ému|résign|songeu|pensi|hésitant|moqueu|méfian|indigné|exaspér|excédé|incrédule|rassuré|essoufflé|impassible|imperturbable|glacial)\p{L}*\s*[.,:;!…])/u;
+const PASSE = /^(?:(?:se|le|la|les|lui|leur|y|en|ne)\s+|[slnm]['’])*(?:(?!\p{L}*(?:er|[^aeiou]ir|dr|vr|ur|rr)a\b)\p{L}{3,}a|prit|reprit|mit|sourit|sortit|sentit|vit|tendit|rendit|entendit|descendit|ouvrit|partit|voulut|parut|eut|fut|vint|revint|tint|secoua|haussa|hocha)(?![\p{L}])/u;
+
+const PRENOMS_F = new Set('marie jeanne anne louise emma julie sophie claire camille alice léa manon chloé inès sarah laura lucie juliette charlotte élise hélène catherine isabelle nathalie sylvie valérie véronique martine monique françoise jacqueline nicole christine sandrine céline aurélie émilie élodie pauline mathilde margaux agathe rose jade lola zoé éva nina anna clara victoire adèle suzanne simone odette yvette colette ginette madeleine marguerite thérèse germaine henriette joséphine agnès brigitte dominique florence delphine caroline virginie stéphanie karine béatrice bénédicte solène maëlle gaëlle cosette fantine éponine emily elizabeth mary jane kate susan helen margaret hermione ginny amélie estelle iris ines esther judith muriel'.split(' '));
+const PRENOMS_M = new Set('pierre jean paul jacques louis michel andré philippe claude antoine nicolas thomas alexandre julien guillaume maxime lucas hugo léo gabriel arthur jules adam raphaël ethan noah tom théo mathieu matthieu luc marc étienne françois charles henri georges marcel rené robert roger raymond bernard gérard daniel christian patrick alain stéphane laurent frédéric olivier éric bruno pascal didier thierry sébastien david benjamin vincent romain baptiste clément victor émile gustave auguste edmond maurice lucien fernand gaston basile côme john james william harry george peter david sam jack ben joe mike dominique andrea luca nikita sacha joshua elie jérémie'.split(' '));
+const ROLES_F = /^(?:femme|fille|fillette|mère|sœur|grand-mère|tante|cousine|dame|reine|vieille|amie|épouse|voisine|infirmière|serveuse)$/;
+
 const finIncise = (t, i) => {
   for (let j = i; j < t.length; j++) {
     const c = t[j];
-    if (c === '.' && ABREV.test(t.slice(0, j + 1)) && /^\.\s+\p{Lu}/u.test(t.slice(j))) continue;
+    if (c === '.' && abreviation(t.slice(0, j + 1)) && /^\.\s+\p{Lu}/u.test(t.slice(j))) continue;
     if (c === ',') { if (SUITE_INCISE.test(t.slice(j + 1))) continue; return j + 1; }
     if ('.!?…:;'.includes(c)) { while ('.!?…'.includes(t[j + 1] || '#')) j++; return j + 1; }
     if ((c === '—' || c === '–') && t[j - 1] === ' ') return j;
@@ -437,20 +726,36 @@ function depuisRole(r) {
 }
 const estRole = n => /^\p{Ll}/u.test(n);
 
-function analyserLivre(chapitres) {
-  const decoupes = chapitres.map(c => c.paras.map(decouper));
+const francais = {
+  code: 'fr', reTitre, decouper, genre, depuisRole, preparer: () => ({}), nomPossible: () => true,
+  reTitres: () => new RegExp(`(?<!\\p{L})(?:${TITRES})\\s+\\p{Lu}[\\p{L}'’-]+`, 'gu'),
+  debutPronom: t => { const m = t.match(/^\s*(Il|Elle)(?!\p{L})/u)?.[1]; return m === 'Elle' ? 'f' : m ? 'm' : null; },
+  pronomAnnonce: t => { const m = t.match(/(?:^|\s)(il|elle)\s/i)?.[1].toLowerCase(); return m === 'elle' ? 'f' : m ? 'm' : null; },
+};
+const LANGUES = { fr: francais, en: anglais, ru: russe };
+
+function analyserLivre(chapitres, langue = 'fr') {
+  const L = LANGUES[langue] || francais, etat = L.preparer(chapitres), { reTitre } = L;
+  const decoupes = chapitres.map(c => { etat.ouvert = null; return c.paras.map(p => L.decouper(p, etat)); });
   // 1. Noms rencontrés dans les incises
   const vus = new Map();
   for (const ch of decoupes) for (const p of ch) for (const x of p) {
-    const n = x.tour && !x.tour.lu && x.tour.sujet?.nom;
+    const n = x.tour && !x.tour.lu && x.tour.sujet?.nom, g = x.tour?.sujet?.genre;
     if (x.tour) x.tour.lu = true;
-    if (n) { const e = estRole(n) ? depuisRole(n) : { nom: n, genre: genre(n) }; const v = vus.get(e.nom) || { ...e, n: 0 }; v.n++; vus.set(e.nom, v); }
+    if (n) { const e = estRole(n) ? L.depuisRole(n, g) : { nom: n, genre: g || L.genre(n) }; const v = vus.get(e.nom) || { ...e, n: 0 }; v.n++; vus.set(e.nom, v); }
   }
   // Noms précédés d'un titre (« M. Dupont »), même s'ils ne parlent jamais dans une incise
-  const reTitres = new RegExp(`(?<!\\p{L})(?:${TITRES})\\s+\\p{Lu}[\\p{L}'’-]+`, 'gu');
-  for (const c of chapitres) for (const p of c.paras) for (const m of p.matchAll(reTitres)) { const n = net(m[0]); if (!vus.has(n)) vus.set(n, { nom: n, genre: genre(n), n: 0 }); }
+  const reTitres = L.reTitres();
+  // Personnages reconnus par leurs gestes à côté d'une réplique (“No.” Mary shrugged.) : il faut les croiser deux fois
+  const gestes = new Map(), dejaLu = new Set();
+  for (const ch of decoupes) for (const p of ch) for (const { tour } of p) if (tour?.geste?.nom && !estRole(tour.geste.nom) && !dejaLu.has(tour) && L.nomPossible(tour.geste.nom)) { dejaLu.add(tour); const g = gestes.get(tour.geste.nom) || { n: 0, genre: tour.geste.genre }; g.n++; gestes.set(tour.geste.nom, g); }
+  const tout = gestes.size ? chapitres.map(c => c.paras.join('\n')).join('\n') : '';
+  // une majuscule au milieu d'une phrase confirme qu'il s'agit bien d'un nom
+  const ailleurs = n => { for (let i = -1; (i = tout.indexOf(' ' + n, i + 1)) > 0;) if (/[\p{Ll},]/u.test(tout[i - 1]) && !/\p{L}/u.test(tout[i + 1 + n.length] || ' ')) return true; return false; };
+  for (const [n, g] of gestes) if ((g.n > 1 || L.certain?.(n) || ailleurs(n)) && !vus.has(n)) vus.set(n, { nom: n, genre: g.genre || L.genre(n), n: g.n });
+  if (reTitres) for (const c of chapitres) for (const p of c.paras) for (const m of p.matchAll(reTitres)) { const n = net(m[0]); if (!vus.has(n)) vus.set(n, { nom: n, genre: L.genre(n), n: 0 }); }
   // 2. « Paul » et « Paul Durand » sont une même personne si aucun autre nom ne correspond
-  const alias = new Map(), mots = n => n.replace(reTitre, '').split(' ');
+  const alias = new Map(), mots = n => n.replace(reTitre, '').toLowerCase().split(' ');
   for (const a of vus.keys()) {
     if (reTitre.test(a)) continue;
     const plus = [...vus.keys()].filter(b => b !== a && mots(b).length + (reTitre.test(b) ? 1 : 0) > mots(a).length && mots(a).every(x => mots(b).includes(x)));
@@ -464,7 +769,7 @@ function analyserLivre(chapitres) {
   const cites = t => reConnus ? [...t.matchAll(reConnus)].map(m => canon(m[1])) : [];
 
   // « Paul, viens ! » : Paul est interpellé, ce n'est donc pas lui qui parle
-  const interpelles = t => reConnus ? [...t.matchAll(reConnus)].filter(m => /(?:^|[,—–«!?.…])[\s\u00a0\u202f]*$/.test(t.slice(0, m.index)) && /^[\s\u00a0\u202f]*[,!?.…»]/.test(t.slice(m.index + m[0].length))).map(m => canon(m[1])) : [];
+  const interpelles = t => reConnus ? [...t.matchAll(reConnus)].filter(m => /(?:^|[,—–«“‘"!?.…])[\s\u00a0\u202f]*$/.test(t.slice(0, m.index)) && /^[\s\u00a0\u202f]*[,!?.…»”]/.test(t.slice(m.index + m[0].length))).map(m => canon(m[1])) : [];
 
   // 3. Qui parle ?
   for (const ch of decoupes) {
@@ -480,8 +785,8 @@ function analyserLivre(chapitres) {
     // Qui est le sujet de la dernière phrase du récit ? C'est le plus souvent lui qui va parler.
     const sujetDu = t => {
       for (const ph of phrases(t).reverse()) {
-        const pr = ph.match(/^\s*(Il|Elle)(?!\p{L})/u)?.[1];
-        if (pr && (pr === 'Elle' ? recentF : recentM)) return pr === 'Elle' ? recentF : recentM;
+        const pr = L.debutPronom(ph);
+        if (pr && (pr === 'f' ? recentF : recentM)) return pr === 'f' ? recentF : recentM;
         const c = cites(ph);
         if (c.length) return c[0];
       }
@@ -498,19 +803,21 @@ function analyserLivre(chapitres) {
       for (const x of p) if (x.tour) paroles.set(x.tour, (paroles.get(x.tour) || '') + x.t);
       for (const t of tours) {
         t.exclus = interpelles(paroles.get(t));
-        t.ton = trouverTon(paroles.get(t), tours.length === 1 ? recit : '', t === tours[0] && recitAvant ? phrases(recitAvant).at(-1) : '');
-        const s = t.sujet, avant = serie.at(-1)?.qui;
+        t.ton = trouverTon(paroles.get(t), tours.length === 1 ? recit : '', t === tours[0] && recitAvant ? phrases(recitAvant).at(-1) : '', L.code);
+        if (t.qui && t === serie.at(-1)) { ecart = 0; recitAvant = ''; dernierCite = null; continue; }   // réplique qui continue au paragraphe suivant
+        const gn = t.geste?.nom && (estRole(t.geste.nom) ? canon(L.depuisRole(t.geste.nom, t.geste.genre).nom) : canon(t.geste.nom)), geste = t.geste?.pron ? t.geste : gn && vus.has(gn) ? { nom: gn, genre: t.geste.genre } : null;
+        const s = t.sujet?.pron === 'autre' ? null : t.sujet || geste, avant = serie.at(-1)?.qui;
         const annonce = t.annonce || (/:\s*$/.test(recitAvant) ? recitAvant : '');
-        if (s?.nom) { const e = estRole(s.nom) ? depuisRole(s.nom) : { nom: canon(s.nom) }; t.qui = ajouter(e.nom, (vus.get(e.nom) || e).genre); }
-        else if (s?.pron === 'je') t.qui = ajouter('Moi (je)', 'm');
+        if (s?.nom) { const e = estRole(s.nom) ? (x => ({ ...x, nom: canon(x.nom) }))(L.depuisRole(s.nom, s.genre)) : { nom: canon(s.nom), genre: s.genre }; t.qui = ajouter(e.nom, (vus.get(e.nom) || e).genre); }
+        else if (s?.pron === 'je') t.qui = ajouter('Moi (je)', s.genre || 'm');
         else if (s?.pron) {
           const f = s.pron.startsWith('elle'), r = f ? recentF : recentM;
           const p2 = serie.at(-2)?.qui, ok = n => n && (persos.get(n) || vus.get(n))?.genre === (f ? 'f' : 'm');
           t.qui = r && (r !== avant || ecart) ? ajouter(r, vus.get(r)?.genre) : ok(p2) ? p2 : ajouter(f ? 'Une femme' : 'Un homme', f ? 'f' : 'm');
         } else if (annonce) {
           const c = cites(phrases(annonce).at(-1) || '');
-          const pr = !c.length && (phrases(annonce).at(-1) || '').match(/(?:^|\s)(il|elle)\s/i)?.[1].toLowerCase();
-          const q = c[0] || (pr === 'elle' ? recentF : pr === 'il' ? recentM : null);
+          const pr = !c.length && L.pronomAnnonce(phrases(annonce).at(-1) || '');
+          const q = c[0] || (pr === 'f' ? recentF : pr === 'm' ? recentM : null);
           if (q) t.qui = ajouter(q, vus.get(q)?.genre);
         } else if (dernierCite && ecart && !t.exclus.includes(dernierCite)) t.qui = ajouter(dernierCite, vus.get(dernierCite)?.genre);
         if (t.qui && t.qui !== 'Moi (je)') retenir(t.qui);
@@ -542,38 +849,42 @@ function analyserLivre(chapitres) {
   return { segments, personnages: [...persos.values()].filter(p => p.repliques).sort((a, b) => b.repliques - a.repliques) };
 }
 
-const pourLaVoix = t => net(t.replace(/^[\s—–―-]+/, '').replace(/[«»“”"]/g, ' ').replace(/\s[—–]\s/g, ', '));
+const pourLaVoix = t => net(t.replace(/^[\s—–―-]+/, '').replace(/[«»“”„"‘]/g, ' ').replace(/([.,!?…—–-])[’'](?!\p{L})/gu, '$1 ').replace(/(^|\s)'(?=\p{Lu})/gu, '$1').replace(/\s[—–]\s/g, ', ').replace(/,\s*,/g, ','));
 
-return { phrases, genre, analyserLivre, pourLaVoix };
+return { analyserLivre, pourLaVoix };
 })();
 // ===== js/voix/appareil.js =====
-const m5 = (() => {
+const m8 = (() => {
 // Moteur 1 : voix intégrées au téléphone. Gratuit, sans compte.
-const { pourLaVoix } = m4;
+const { pourLaVoix } = m7;
 const { prosodie, FORCES } = m3;
 const { reglages } = m2;
 const synth = globalThis.speechSynthesis;
-const FEMMES = /am[ée]lie|audrey|aur[ée]lie|marie|virginie|chantal|flo\b|sandy|shelley|grand(ma|-m[èe]re)|hortense|julie|denise|eloise|vivienne|google fran|female|femme/i;
+const FEMMES = /am[ée]lie|audrey|aur[ée]lie|marie|virginie|chantal|flo\b|sandy|shelley|grand(ma|-m[èe]re)|hortense|julie|denise|eloise|vivienne|google fran|female|femme|milena|katya|irina|svetlana|google рус|samantha|karen|moira|tessa|victoria|allison|\bava\b|susan|zoe|\bkate|serena|martha|fiona|nicky|joelle|zira|catherine|isha|veena|stephanie|google us english/i;
+// Voix gadgets d'Apple, à écarter d'un roman
+const GADGETS = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|deranged|hysterical|pipe|junior|kathy|\bfred\b|\bralph\b/i;
+const ROBOTS = /^(?:eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)\b/i;
 
 const appareil = {
   id: 'appareil', roles: 'appareil', nom: "Voix de l'appareil", ecranVerrouille: false,
-  async voix(langue = 'fr') {
+  async voix(langue = 'fr', region = '') {
     if (!synth) return [];
     for (let i = 0; i < 12 && !synth.getVoices().length; i++) await new Promise(r => setTimeout(r, 150));
-    const l = synth.getVoices().filter(v => v.lang.toLowerCase().replace('_', '-').startsWith(langue))
+    const code = v => v.lang.toLowerCase().replace('_', '-'), rang = v => (ROBOTS.test(v.name) ? 2 : 0) + (region && code(v) !== langue + '-' + region.toLowerCase() ? 1 : 0);
+    const l = synth.getVoices().filter(v => code(v).startsWith(langue) && (langue !== 'en' || !GADGETS.test(v.name))).sort((a, b) => rang(a) - rang(b))
       .map(v => ({ id: v.voiceURI, nom: v.name.replace(/\s*\(.*\)$/, ''), genre: FEMMES.test(v.name) ? 'f' : 'm' }));
-    // iOS cache parfois ses voix : la voix française par défaut fonctionne quand même
-    return l.length ? l : [{ id: '', nom: 'Voix française du téléphone', genre: 'f' }];
+    // iOS cache parfois ses voix : la voix par défaut de la langue fonctionne quand même
+    return l.length ? l : [{ id: '', nom: 'Voix du téléphone', genre: 'f' }];
   },
   unites: segs => segs.map((s, i) => ({ de: i, a: i })),
   preparer() {}, debloquer() {},
-  dire({ segs, voixPour, vitesse, surPhrase, unite }) {
+  dire({ segs, locale = 'fr-FR', voixPour, vitesse, surPhrase, unite }) {
     return new Promise((ok, ko) => {
       if (!synth) return ko(new Error("Ce navigateur n'a pas de voix intégrée."));
       const s = segs[unite.de], { voix, ton } = voixPour(s), [debit, haut, volume] = prosodie(s.ton, (FORCES[reglages.jeu] ?? 1) * (s.qui ? 1 : .4));
       const u = new SpeechSynthesisUtterance(pourLaVoix(segs[unite.de].t));
       const v = synth.getVoices().find(x => x.voiceURI === voix);
-      if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'fr-FR';
+      if (v) { u.voice = v; u.lang = v.lang; } else u.lang = locale;
       u.rate = vitesse * (1 + debit / 100); u.pitch = Math.min(2, Math.max(.1, ton * (1 + haut / 50))); u.volume = Math.min(1, .85 * (1 + volume / 100));
       let parti = false, garde, essais = 0;
       const fini = f => { clearTimeout(garde); f(); };
@@ -599,22 +910,48 @@ const appareil = {
 return { appareil };
 })();
 // ===== js/voix/azure.js =====
-const m6 = (() => {
+const m9 = (() => {
 // Moteur 2 (facultatif) : voix neuronales Azure, avec TA ressource. Chaque passage est créé une fois puis gardé sur l'appareil.
-const { pourLaVoix } = m4;
+const { pourLaVoix } = m7;
 const { prosodie, FORCES } = m3;
 const { reglages, garderReglages, lireAudio, garderAudio } = m2;
 
 // Voix « acteurs » : elles jouent réellement les émotions (service en préversion chez Microsoft)
 const MODELE = ':MAI-Voice-2.1-Flash';
-const ACTEURS = [['Harper', 'f', 'narratrice'], ['Soleil', 'f', 'actrice'], ['Marc', 'm', 'acteur'], ['Grant', 'm', 'posé']]
-  .map(([n, genre, role]) => ({ id: 'fr-FR-' + n + MODELE, nom: `${n}, ${role}`, genre, acteur: true }));
+const acteurs = l => l.map(([id, genre, role]) => ({ id: id + MODELE, nom: `${id.slice(6)}, ${role}`, genre, acteur: true }));
+const ACTEURS = {
+  fr: acteurs([['fr-FR-Harper', 'f', 'narratrice'], ['fr-FR-Soleil', 'f', 'actrice'], ['fr-FR-Marc', 'm', 'acteur'], ['fr-FR-Grant', 'm', 'posé']]),
+  ru: acteurs([['ru-RU-Harper', 'f', 'narratrice'], ['ru-RU-Masha', 'f', 'actrice'], ['ru-RU-Lev', 'm', 'acteur'], ['ru-RU-Grant', 'm', 'posé']]),
+  enUS: acteurs([['en-US-Sage', 'm', 'narrateur'], ['en-US-Olivia', 'f', 'actrice'], ['en-US-Ethan', 'm', 'acteur'], ['en-US-Harper', 'f', 'actrice'], ['en-US-Grant', 'm', 'posé'], ['en-US-Iris', 'f', 'posée'], ['en-US-Jasper', 'm', 'posé']]),
+  enGB: acteurs([['en-GB-Emily', 'f', 'actrice britannique'], ['en-GB-Harry', 'm', 'acteur britannique']]),
+};
 const JEU_ACTEUR = { cri: 'shouting', colere: 'angry', vif: 'determined', ferme: 'determined', chuchote: 'whispering', doux: 'softvoice', joie: 'joyful', rire: 'happy', surprise: 'surprised', peur: 'fearful', hesite: 'confused', triste: 'sad', soupir: 'regretful', degout: 'disgusted', soulage: 'relieved', anime: 'excited' };
+// En russe, les acteurs ne savent ni crier ni chuchoter : on prend le jeu le plus proche
+const JEU_RUSSE = { cri: 'excited', colere: 'serious', vif: 'excited', ferme: 'serious', chuchote: 'reflective', doux: 'caringempathy', joie: 'friendlycheerful', rire: 'friendlycheerful', surprise: 'curious', peur: 'saddisappointed', hesite: 'reflective', triste: 'saddisappointed', soupir: 'saddisappointed', degout: 'serious', soulage: 'encouraging', anime: 'friendlycheerful' };
+// Jeux absents de certaines voix anglaises, et leur remplaçant
+const REPLI = { Harper: { surprised: 'excited', fearful: 'embarrassed', disgusted: 'angry' }, Emily: { shouting: 'angry', determined: 'excited', whispering: null, softvoice: null, regretful: 'sad', relieved: 'happy' }, Harry: { shouting: 'angry', determined: null, whispering: null, softvoice: null, happy: 'joyful', confused: null, regretful: 'sad', relieved: 'joyful', excited: 'joyful' } };
+const LISENT = /^(?:..-..-Harper|en-US-(?:Sage|Grant)|en-GB-(?:Emily|Harry))$/;
+function jeuActeur(voix, ton, qui, force) {
+  const nom = voix.slice(0, -MODELE.length), court = nom.slice(6), l = nom.slice(0, 2);
+  if (!qui || (l !== 'en' && court === 'Harper')) return LISENT.test(nom) ? 'audiobook' : null;
+  if (force < 1 && ton === 'anime') return null;
+  if (l === 'ru') return /Masha|Lev/.test(court) ? JEU_RUSSE[ton] || null : null;
+  if (!/^(?:Soleil|Marc|Olivia|Ethan|Harper|Emily|Harry)$/.test(court)) return null;
+  const j = JEU_ACTEUR[ton], x = REPLI[court];
+  return x && j in x ? x[j] : j || null;
+}
+// Voix américaines classiques qui savent jouer
+const JOUENT_EN = /^en-US-(?:Aria|Davis|Guy|Jane|Jason|Jenny|Nancy|Sara|Tony)Neural$/;
+const JEU_SIMPLE_EN = { cri: 'shouting', colere: 'angry', vif: 'excited', chuchote: 'whispering', joie: 'cheerful', rire: 'cheerful', surprise: 'excited', peur: 'terrified', triste: 'sad', soupir: 'sad', degout: 'unfriendly', soulage: 'hopeful', anime: 'excited' };
 // Denise et Henri connaissent quatre jeux ; les autres voix sont guidées par le débit, la hauteur et le volume
 const JEU_SIMPLE = { cri: 'excited', vif: 'excited', surprise: 'excited', chuchote: 'whispering', joie: 'cheerful', rire: 'cheerful', triste: 'sad' };
 
-const SECOURS = 'Denise f,Henri m,VivienneMultilingual f,RemyMultilingual m,Eloise f,Alain m,Brigitte f,Celeste f,Claude m,Coralie f,Jacqueline f,Jerome m,Josephine f,Maurice m,Yves m,Yvette f'
-  .split(',').map(x => { const [n, genre] = x.split(' '); return { id: `fr-FR-${n}Neural`, nom: n.replace('Multilingual', ''), genre }; });
+const secours = (l, noms) => noms.split(',').map(x => { const [n, genre] = x.split(' '); return { id: `${l}-${n}Neural`, nom: n.replace('Multilingual', ''), genre }; });
+const SECOURS = {
+  fr: secours('fr-FR', 'Denise f,Henri m,VivienneMultilingual f,RemyMultilingual m,Eloise f,Alain m,Brigitte f,Celeste f,Claude m,Coralie f,Jacqueline f,Jerome m,Josephine f,Maurice m,Yves m,Yvette f'),
+  ru: secours('ru-RU', 'Svetlana f,Dmitry m,Dariya f'),
+  en: [...secours('en-US', 'Aria f,Guy m,Jenny f,Davis m,Jane f,Jason m,Nancy f,Tony m,Sara f'), ...secours('en-GB', 'Sonia f,Ryan m,Libby f,Thomas m')],
+};
 const ech = s => s.replace(/[<>&'"]/g, c => `&#${c.charCodeAt(0)};`);
 const hote = () => `https://${reglages.region.trim().toLowerCase().replace(/[^a-z0-9]/g, '')}.tts.speech.microsoft.com/cognitiveservices`;
 const attendre = ms => new Promise(r => setTimeout(r, ms));
@@ -646,10 +983,10 @@ function ssml(o, simple = false) {
     let t = ech(g.texte);
     if (simple) return `<voice name="${ech(g.voix)}">${t}</voice>`;
     if (estActeur(g.voix)) {
-      const style = /Harper/.test(g.voix) ? 'audiobook' : /Soleil|Marc/.test(g.voix) && g.qui && (force >= 1 || g.ton !== 'anime') ? JEU_ACTEUR[g.ton] : null;
+      const style = jeuActeur(g.voix, g.ton, g.qui, force);
       return `<voice name="${ech(g.voix)}">${style ? `<mstts:express-as style="${style}">${t}</mstts:express-as>` : t}</voice>`;
     }
-    const style = g.qui && force >= 1 && /^fr-FR-(Denise|Henri)Neural$/.test(g.voix) ? JEU_SIMPLE[g.ton] : null;
+    const style = !g.qui || force < 1 ? null : /^fr-FR-(Denise|Henri)Neural$/.test(g.voix) ? JEU_SIMPLE[g.ton] : JOUENT_EN.test(g.voix) ? JEU_SIMPLE_EN[g.ton] : null;
     // le narrateur ne fait que suggérer l'émotion ; un jeu Azure remplace une partie des réglages
     const [debit, haut, volume] = prosodie(g.ton, force * (g.qui ? 1 : .4) * (style ? .5 : 1));
     const hauteur = Math.round((g.hauteur - 1) * 60) + haut, a = [];
@@ -659,7 +996,7 @@ function ssml(o, simple = false) {
     if (style) t = `<mstts:express-as style="${style}"${force > 1 ? ' styledegree="1.8"' : ''}>${t}</mstts:express-as>`;
     return `<voice name="${ech(g.voix)}"><mstts:silence type="Tailing-exact" value="${g.fin ? 420 : 90}ms"/>${t}</voice>`;
   }).join('');
-  return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xmlns:mstts="http://www.w3.org/2001/mstts" xml:lang="fr-FR">${corps}</speak>`;
+  return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xmlns:mstts="http://www.w3.org/2001/mstts" xml:lang="${/^(?:en|ru)-/.test(o.locale) ? o.locale : 'fr-FR'}">${corps}</speak>`;
 }
 
 // --- Demandes à Azure : une à la fois, moins de 20 par minute (limites du niveau gratuit) ---
@@ -746,18 +1083,27 @@ async function reperes(octets, longueurs) {
 
 const azure = {
   id: 'azure', roles: 'azure-expressif', nom: 'Voix neuronales Azure', ecranVerrouille: true,
-  async voix(langue = 'fr') {
+  async voix(langue = 'fr', region = '') {
     if (!liste && reglages.cle) try {
       const r = await fetch(hote() + '/voices/list', { headers: { 'Ocp-Apim-Subscription-Key': reglages.cle } });
-      if (r.ok) liste = (await r.json()).filter(v => /Neural$/.test(v.ShortName) && !/:/.test(v.ShortName));
+      if (r.ok) {
+        liste = (await r.json()).filter(v => /Neural$/.test(v.ShortName) && !/:/.test(v.ShortName)).map(v => [v.ShortName, v.LocalName, v.Gender === 'Female' ? 'f' : 'm', v.Locale]);
+        reglages.voixAzure = liste; garderReglages();                       // pour retrouver les mêmes voix sans connexion
+      }
     } catch {}
-    const l = (liste || []).filter(v => v.Locale.startsWith(langue + '-'));
-    const rang = v => /^fr-FR-(Denise|Henri)Neural$/.test(v.ShortName) ? 0 : v.Locale === 'fr-FR' ? 1 : 2;
-    l.sort((a, b) => rang(a) - rang(b));
-    const simples = l.length ? l.map(v => ({ id: v.ShortName, nom: v.LocalName + (v.Locale === 'fr-FR' ? '' : ` (${v.Locale.slice(3)})`), genre: v.Gender === 'Female' ? 'f' : 'm' })) : SECOURS;
-    return langue === 'fr' && reglages.cle && await acteursPossibles() ? [...ACTEURS.slice(0, 3), ...simples.slice(0, 2), ACTEURS[3], ...simples.slice(2)] : simples;
+    const maison = langue === 'en' ? 'en-' + (region || 'US') : langue === 'ru' ? 'ru-RU' : langue === 'fr' ? 'fr-FR' : '';
+    const joue = id => /^fr-FR-(Denise|Henri)Neural$/.test(id) || JOUENT_EN.test(id);
+    const rang = ([id, , , loc]) => loc === maison ? (joue(id) ? 0 : 1) : /^en-(?:US|GB)$/.test(loc) ? 2 : 3;
+    const l = (liste || reglages.voixAzure || []).filter(v => v[3].startsWith(langue + '-')).sort((a, b) => rang(a) - rang(b));
+    const depart = SECOURS[langue] || [], simples = l.length ? l.map(([id, nom, genre, loc]) => ({ id, nom: nom + (loc === (maison || loc) && langue !== 'en' ? '' : ` (${loc.slice(3)})`), genre }))
+      : [...depart.filter(v => v.id.startsWith(maison)), ...depart.filter(v => !v.id.startsWith(maison))];
+    if (!simples.length) return SECOURS.fr;
+    if (!/^(?:fr|en|ru)$/.test(langue) || !reglages.cle || !await acteursPossibles()) return simples;
+    if (langue === 'en') return region === 'GB' ? [...ACTEURS.enGB, ...simples.filter(v => v.id.startsWith('en-GB')), ...ACTEURS.enUS, ...simples.filter(v => !v.id.startsWith('en-GB'))] : [...ACTEURS.enUS.slice(0, 4), ...simples.slice(0, 6), ...ACTEURS.enUS.slice(4), ...ACTEURS.enGB, ...simples.slice(6)];
+    const a = ACTEURS[langue];
+    return [...a.slice(0, 3), ...simples.slice(0, 2), a[3], ...simples.slice(2)];
   },
-  oublier() { liste = null; delete reglages.acteurs; melange = true; garderReglages(); },
+  oublier() { liste = null; delete reglages.voixAzure; delete reglages.acteurs; melange = true; garderReglages(); },
   // Un passage = plusieurs phrases et plusieurs voix, pour enchaîner sans attente et ménager le quota
   unites(segs, voixPour) {
     const u = []; let n = 0, changements = 0;
@@ -805,18 +1151,18 @@ const azure = {
 return { ssml, caler, azure };
 })();
 // ===== js/voix/distribution.js =====
-const m7 = (() => {
+const m10 = (() => {
 // Donne une voix à chaque personnage : d'abord des voix différentes, puis des variations de hauteur.
 const { reglages, garderLivre } = m2;
-const { appareil } = m5;
-const { azure } = m6;
+const { appareil } = m8;
+const { azure } = m9;
 const NARRATEUR = '@narrateur';
 const moteurs = { appareil, azure };
 const moteur = () => moteurs[reglages.moteur] || appareil;
 const TONS = [1, .86, 1.14, .74, 1.26];
 
 async function distribuer(livre, refaire = false) {
-  const m = moteur(), voix = await m.voix(livre.langue);
+  const m = moteur(), voix = await m.voix(livre.langue, livre.region);
   livre.voix ||= {};
   const d = livre.voix[m.roles] = refaire ? {} : livre.voix[m.roles] || {};
   if (!voix.length) return voix;
@@ -845,12 +1191,12 @@ const voixDe = (livre, qui) => { const d = livre.voix?.[moteur().roles] || {}; r
 return { NARRATEUR, moteurs, moteur, distribuer, voixDe };
 })();
 // ===== js/ui/reglages.js =====
-const m8 = (() => {
+const m11 = (() => {
 const { el, feuille, dire } = m1;
 const { reglages, garderReglages } = m2;
-const { moteurs, moteur } = m7;
+const { moteurs, moteur } = m10;
 
-const VERSION = '1.4';
+const VERSION = '1.7';
 function ouvrirReglages(change, sauvegarder) {
   const zone = el('div');
   const champ = (nom, cle, type, aide) => el('label', { className: 'champ' }, el('span', {}, nom),
@@ -868,34 +1214,91 @@ function ouvrirReglages(change, sauvegarder) {
     zone,
     el('label', { className: 'champ' }, el('span', {}, 'Jeu des voix'), el('select', { onchange: e => { reglages.jeu = e.target.value; garderReglages(); change(); } },
       ...[['sobre', 'Sobre'], ['naturel', 'Naturel'], ['intense', 'Très expressif']].map(([v, n]) => el('option', { value: v, selected: v === reglages.jeu }, n)))),
-    el('button', { className: 'secondaire', onclick: essayer }, 'Écouter un essai'),
+    el('p', { className: 'doux', style: 'margin-top:16px' }, 'Écouter un essai'), el('div', { className: 'trois' }, ...[['fr', 'Français'], ['en', 'Anglais'], ['ru', 'Russe']].map(([l, n]) => el('button', { className: 'secondaire', onclick: () => essayer(l) }, n))),
     el('label', { className: 'champ' }, el('span', {}, 'Taille du texte'), taille),
     el('button', { className: 'secondaire', onclick: sauvegarder }, 'Sauvegarder ou restaurer ma bibliothèque'),
     el('p', { className: 'doux' }, 'Conteur, version ' + VERSION)]);
 }
 function afficherActeurs() {
   const z = document.querySelector('#acteurs'), a = reglages.acteurs;
-  if (z) z.textContent = !a ? '' : a.ok ? 'Voix d’acteurs disponibles : Soleil et Marc jouent les émotions, Harper raconte.' : 'Ta ressource n’accepte pas les voix d’acteurs. Conteur utilise Denise, Henri et les autres, avec des réglages de ton.';
+  if (z) z.textContent = !a ? '' : a.ok ? 'Voix d’acteurs disponibles : Soleil et Marc en français, Olivia, Ethan, Emily et Harry en anglais, Masha et Lev en russe.' : 'Ta ressource n’accepte pas les voix d’acteurs. Conteur utilise les autres voix, avec des réglages de ton.';
 }
-async function essayer() {
+const ESSAIS = {
+  fr: ['Marie l’interpella vivement : ', 'Reviens ici tout de suite ! ', 'Puis elle murmura : ', 'Je t’en prie, ne pars pas.'],
+  en: ['Mary shouted after him: ', 'Come back here right now! ', 'Then she whispered: ', 'Please, don’t go.'],
+  ru: ['Мария сердито крикнула: ', 'Немедленно вернись! ', 'Потом она прошептала: ', 'Прошу тебя, не уходи.'],
+};
+async function essayer(langue) {
   const m = moteur(); m.stop(); m.debloquer();
   try {
-    const l = await m.voix('fr'), v = l[0], x = l.find(y => /Soleil/.test(y.id)) || v;
-    if (m.id === 'azure') { afficherActeurs(); }
-    if (!v) return dire('Aucune voix française trouvée sur cet appareil.');
-    await m.dire({ segs: [{ t: 'Marie l’interpella vivement : ', qui: null, p: 0 }, { t: 'Reviens ici tout de suite ! ', qui: 'x', p: 0, ton: 'colere' }, { t: 'Puis elle murmura : ', qui: null, p: 0 }, { t: 'Je t’en prie, ne pars pas.', qui: 'x', p: 0, ton: 'chuchote' }], unite: { de: 0, a: m.id === 'azure' ? 3 : 0 }, depart: 0, voixPour: s => ({ voix: s.qui ? x.id : v.id, ton: 1 }), vitesse: 1, livre: 'essai', surPhrase() {} });
+    const l = await m.voix(langue), v = l[0], x = l.find(y => /Soleil|Olivia|Masha/.test(y.id)) || l.find(y => y.genre === 'f') || v, t = ESSAIS[langue];
+    if (m.id === 'azure') afficherActeurs();
+    if (!v) return dire('Aucune voix trouvée sur cet appareil.');
+    await m.dire({ segs: t.map((t, i) => ({ t, p: 0, qui: i % 2 ? 'x' : null, ton: [null, 'colere', null, 'chuchote'][i] })), unite: { de: 0, a: m.id === 'azure' ? 3 : 0 }, depart: 0, voixPour: s => ({ voix: s.qui ? x.id : v.id, ton: 1 }), vitesse: 1, livre: 'essai', locale: { fr: 'fr-FR', en: 'en-US', ru: 'ru-RU' }[langue], surPhrase() {} });
   } catch (e) { dire(e.message); }
 }
 
 return { VERSION, ouvrirReglages };
 })();
+// ===== js/analyse/langue.js =====
+const m12 = (() => {
+// Reconnaît la langue d'un livre en lisant son texte (l'étiquette du fichier est parfois absente ou fausse)
+const MOTS = {
+  fr: 'le la les et des une est dans que qui pas pour elle il avec sur au ce se', en: 'the and of to was he she that it with his her had for you not they said at',
+  de: 'der die und das nicht ich ist sie er ein eine mit war auf dem den sich zu', es: 'el los las y que una por con no se del su como más pero era dijo lo', it: 'il che di non una per con sono era si gli della nel come ma lo più disse', pt: 'o os as e que uma não com para por era do da em se mas disse ele ela' };
+const TABLE = Object.fromEntries(Object.entries(MOTS).map(([l, m]) => [l, new Set(m.split(' '))]));
+function reconnaitre(texte) {
+  const lettres = texte.match(/\p{L}/gu) || [];
+  if (lettres.length < 40) return null;
+  const cyr = texte.match(/\p{Script=Cyrillic}/gu)?.length || 0;
+  if (cyr > lettres.length * .5) return (texte.match(/[іїєґ]/gi)?.length || 0) > cyr * .01 ? 'uk' : 'ru';
+  if ((texte.match(/\p{Script=Latin}/gu)?.length || 0) < lettres.length * .5) return null;
+  const mots = texte.toLowerCase().match(/\p{L}+/gu), notes = {};
+  for (const l in TABLE) notes[l] = mots.filter(m => TABLE[l].has(m)).length / mots.length;
+  const [a, b] = Object.entries(notes).sort((x, y) => y[1] - x[1]);
+  return a[1] > .08 && a[1] > b[1] * 1.25 ? a[0] : null;
+}
+// Américain ou britannique ?
+function regionAnglaise(texte, etiquette = '') {
+  if (/^en[-_]?(gb|ie|au|nz)/i.test(etiquette)) return 'GB';
+  if (/^en[-_]?us/i.test(etiquette)) return 'US';
+  const n = re => texte.match(re)?.length || 0;
+  const gb = n(/\b(?:\w+(?:our|ours|oured)(?<!our|hour|hours|four|your|yours|pour|pours|poured|tour|tours|toured|sour|flour|contour)|grey|towards|whilst|realise\w*|centre|theatre|mum|kerb|pyjamas)\b/gi) + n(/\b(?:Mr|Mrs|Dr) [A-Z]/g) * .5;
+  const us = n(/\b(?:color\w*|honor\w*|favor\w*|neighbor\w*|gray|toward|realize\w*|center|theater|mom|gotten|sidewalk|pajamas)\b/gi) + n(/\b(?:Mr|Mrs|Dr)\. [A-Z]/g) * .5;
+  return gb > us ? 'GB' : 'US';
+}
+// Échantillons pris à plusieurs endroits : les premières pages sont souvent dans une autre langue
+function echantillon(chapitres) {
+  const t = chapitres.map(c => c.paras.join(' ')).filter(x => x.length > 200), pris = [];
+  const l = t.length ? t : chapitres.map(c => c.paras.join(' '));
+  for (let k = 0; k < Math.min(6, l.length); k++) pris.push(l[Math.floor((k + .5) * l.length / Math.min(6, l.length))].slice(0, 5000));
+  return pris.join(' ');
+}
+function langueDe(chapitres, etiquette = '') {
+  const t = echantillon(chapitres), langue = reconnaitre(t) || (etiquette || 'fr').slice(0, 2).toLowerCase();
+  return { langue, region: langue === 'en' ? regionAnglaise(t, etiquette) : '' };
+}
+const locale = b => b.langue === 'en' ? 'en-' + (b.region || 'US') : b.langue === 'ru' ? 'ru-RU' : !b.langue || b.langue === 'fr' ? 'fr-FR' : b.langue;
+const NOMS_LANGUES = { fr: 'Français', en: 'Anglais', ru: 'Russe', uk: 'Ukrainien', de: 'Allemand', es: 'Espagnol', it: 'Italien', pt: 'Portugais' };
+// Un .txt russe ancien est souvent en windows-1251
+function decoder(octets) {
+  const o = new Uint8Array(octets);
+  if (o[0] === 0xff && o[1] === 0xfe) return new TextDecoder('utf-16le').decode(o);
+  if (o[0] === 0xfe && o[1] === 0xff) return new TextDecoder('utf-16be').decode(o);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(o); } catch {}
+  const cyr = new TextDecoder('windows-1251').decode(o), hauts = cyr.match(/[А-Яа-яЁё]{3,}/g)?.join('').length || 0;
+  return hauts > cyr.length * .3 ? cyr : new TextDecoder('windows-1252').decode(o);
+}
+
+return { reconnaitre, regionAnglaise, echantillon, langueDe, locale, NOMS_LANGUES, decoder };
+})();
 // ===== js/analyse/ia.js =====
-const m9 = (() => {
+const m13 = (() => {
 // Relecture d'un livre par une IA : qui parle, et sur quel ton. L'IA ne touche jamais au texte, elle remplit seulement ces deux cases.
 const { TONS } = m3;
 
 const INCONNU = 'Voix non identifiée';
-const plat = s => s.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(?:le|la|les|l'|l’|un|une)\s*(?=\S{3})/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const plat = s => s.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(?:le|la|les|l'|l’|un|une|the)\s*(?=\S{3})/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 // Une réplique = les phrases dites par la même personne dans un paragraphe
 function repliques(segs) {
@@ -937,7 +1340,7 @@ function demande(livre, c, part) {
   return `Tu prépares la lecture à voix haute d'un roman : « ${livre.titre} »${livre.auteur ? ' de ' + livre.auteur : ''}, ${livre.chapitres[c].titre}.
 Chaque réplique est précédée d'un numéro entre crochets. Pour chaque numéro, dis QUI parle et sur QUEL TON.
 
-Règles :
+${{ ru: 'Le texte est en russe : lis-le en russe. Écris les noms en cyrillique, au nominatif, sans les traduire. Le verbe au passé indique le genre de celui qui parle.\n', en: 'Le texte est en anglais : garde les noms tels quels, sans les traduire.\n' }[livre.langue] || ''}Règles :
 - Comprends la scène entière : incises, alternance des répliques, personne interpellée (elle n'est pas celle qui parle), sous-entendus, ironie, émotion du moment.
 - Personnages déjà repérés, à corriger si besoin : ${connus || 'aucun'}. Reprends exactement le même nom pour la même personne, même si le texte l'appelle autrement. Ajoute les personnages manquants.
 - Le narrateur qui dit « je » et parle dans la scène s'appelle "Moi (je)". Si c'est une citation ou un mot entre guillemets que personne ne prononce, réponds "Narrateur". Si c'est vraiment impossible à savoir, réponds "Inconnu".
@@ -998,58 +1401,97 @@ function appliquer(livre, c, liste, reponse) {
 return { INCONNU, repliques, recompter, morceaux, demande, lireReponse, appliquer };
 })();
 // ===== js/analyse/services.js =====
-const m10 = (() => {
+const m14 = (() => {
 // Les services d'IA gratuits, appelés directement depuis le téléphone avec TA clé.
-const { reglages } = m2;
+// Offres vérifiées le 26 décembre 2026. Mistral a retiré l'API de son offre gratuite en novembre (erreur 402).
+const { reglages, garderReglages } = m2;
 const SERVICES = {
-  mistral: { nom: 'Mistral', ou: 'console.mistral.ai', pause: 1300, modeles: ['mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest'],
-    aide: 'IA française. Son mode gratuit ne demande pas de carte bancaire.' },
-  gemini: { nom: 'Gemini', ou: 'aistudio.google.com', pause: 6500, modeles: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'],
+  groq: { nom: 'Groq', url: 'https://api.groq.com/openai/v1/chat/completions', ou: 'console.groq.com/keys', pause: 6500, jetonsMinute: 8000, signes: 6000, repliques: 45,
+    modeles: ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'],
+    aide: 'Gratuit et sans carte bancaire, mais lent : compte environ une minute par passage, et parfois plusieurs jours pour un gros roman.' },
+  openrouter: { nom: 'OpenRouter', url: 'https://openrouter.ai/api/v1/chat/completions', ou: 'openrouter.ai/keys', pause: 3500, signes: 14000, repliques: 90, modeles: [],
+    aide: 'Gratuit et plus rapide, avec 50 passages par jour. Les modèles gratuits changent souvent, et certains réutilisent les textes reçus.' },
+  gemini: { nom: 'Gemini', ou: 'aistudio.google.com', pause: 6500, signes: 12000, repliques: 80, modeles: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'],
     aide: 'IA de Google. Ses conditions réservent l’accès gratuit à un usage professionnel ou de développement : à toi de voir si cela te convient.' },
 };
-const attendre = (ms, signal) => new Promise((ok, ko) => { const t = setTimeout(ok, ms); signal?.addEventListener('abort', () => { clearTimeout(t); ko(new DOMException('', 'AbortError')); }, { once: true }); });
-const exclus = new Set(), dernier = {};
+if (!SERVICES[reglages.ia] && reglages.ia !== 'main') reglages.ia = 'groq';
+if (reglages.clesIA?.mistral) { delete reglages.clesIA.mistral; garderReglages(); }
 
-async function interroger(texte, signal) {
+const attendre = (ms, signal) => new Promise((ok, ko) => { const t = setTimeout(ok, ms); signal?.addEventListener('abort', () => { clearTimeout(t); ko(new DOMException('', 'AbortError')); }, { once: true }); });
+const exclus = new Set(), libre = {};
+
+// OpenRouter : la liste des modèles gratuits change, on la demande et on prend les plus adaptés
+const PREFERES = [/glm-\d/, /gemma-4-31b/, /nemotron-3-ultra/, /intellect/, /particle/, /nemotron/, /gemma/];
+function choisirGratuits(liste) {
+  const l = liste.map(m => m.id).filter(id => /:free$/.test(id) && !/^~|code|guard|safe|toolcall|-1\.\d+b|embed|rerank/.test(id));
+  const rang = id => { const k = PREFERES.findIndex(r => r.test(id)); return k < 0 ? 99 : k; };
+  return [...l.filter(id => rang(id) < 99).sort((a, b) => rang(a) - rang(b)).slice(0, 4), 'openrouter/free'];
+}
+async function preparerModeles(id, s) {
+  if (id !== 'openrouter' || s.modeles.length) return;
+  try { const r = await fetch('https://openrouter.ai/api/v1/models'); s.modeles = choisirGratuits((await r.json()).data); } catch { s.modeles = ['openrouter/free']; }
+}
+// « Please try again in 7m12.5s » : renvoie des secondes
+const delai = t => { const m = t.match(/try again in\s+(?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?/i); return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (m[4] === 'ms' ? 1 : +m[3] || 0) : 0; };
+
+async function interroger(texte, signal, max = 3500) {
   const id = reglages.ia, s = SERVICES[id], cle = reglages.clesIA?.[id];
   if (!cle) throw new Error(`Ajoute d’abord ta clé ${s.nom}.`);
+  await preparerModeles(id, s);
+  let limite = false;
   for (let essai = 0; ; essai++) {
     const modele = s.modeles.find(m => !exclus.has(m));
-    if (!modele) { exclus.clear(); throw new Error(`Aucun modèle ${s.nom} n’est accessible avec cette clé.`); }
-    await attendre(Math.max(0, (dernier[id] || 0) + s.pause - Date.now()), signal); dernier[id] = Date.now();
+    if (!modele) {
+      s.modeles.forEach(m => exclus.delete(m));
+      throw new Error(limite ? `La limite gratuite de ${s.nom} est atteinte pour l’instant. Reprends plus tard : les chapitres terminés sont gardés.` : `Aucun modèle gratuit de ${s.nom} ne répond avec cette clé.`);
+    }
+    await attendre(Math.max(0, (libre[id] || 0) - Date.now()), signal); libre[id] = Date.now() + s.pause;
     let r;
     try {
-      r = await (id === 'mistral'
-        ? fetch('https://api.mistral.ai/v1/chat/completions', { method: 'POST', signal, headers: { Authorization: 'Bearer ' + cle, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: modele, temperature: .1, response_format: { type: 'json_object' }, messages: [{ role: 'user', content: texte }] }) })
-        : fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modele}:generateContent`, { method: 'POST', signal, headers: { 'x-goog-api-key': cle, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: texte }] }], generationConfig: { responseMimeType: 'application/json', temperature: .1 } }) }));
+      const corps = id === 'gemini' ? { contents: [{ role: 'user', parts: [{ text: texte }] }], generationConfig: { responseMimeType: 'application/json', temperature: .1 } }
+        : { model: modele, temperature: .1, messages: [{ role: 'user', content: texte }], ...(id === 'groq' ? { max_completion_tokens: max, response_format: { type: 'json_object' }, ...(/gpt-oss/.test(modele) ? { reasoning_effort: 'low' } : {}) } : {}) };
+      r = await fetch(id === 'gemini' ? `https://generativelanguage.googleapis.com/v1beta/models/${modele}:generateContent` : s.url, { method: 'POST', signal,
+        headers: { 'Content-Type': 'application/json', ...(id === 'gemini' ? { 'x-goog-api-key': cle } : { Authorization: 'Bearer ' + cle }) }, body: JSON.stringify(corps) });
     } catch (e) { if (e.name === 'AbortError') throw e; throw new Error(`${s.nom} est injoignable. Vérifie ta connexion, puis reprends.`); }
-    if (r.ok) {
-      const j = await r.json(), x = id === 'mistral' ? j.choices?.[0]?.message?.content : j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
-      return Array.isArray(x) ? x.map(p => p.text || '').join('') : x || '';
+    const brut = await r.text(); let j = {};
+    try { j = JSON.parse(brut); } catch {}
+    const code = r.ok && j.error ? +j.error.code || 500 : r.status;          // OpenRouter place parfois l'erreur dans une réponse « réussie »
+    if (code === 200) {
+      if (s.jetonsMinute && j.usage?.total_tokens) libre[id] = Date.now() + Math.max(s.pause, j.usage.total_tokens / s.jetonsMinute * 60000);
+      const x = id === 'gemini' ? j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') : j.choices?.[0]?.message?.content;
+      if (x) return x;
+      throw new Error('La réponse de l’IA est vide.');
     }
-    const detail = await r.text().catch(() => '');
-    if (r.status === 429) {
-      if (essai >= 4) throw new Error(`La limite gratuite de ${s.nom} est atteinte. Reprends plus tard : ce qui est déjà analysé est gardé.`);
-      await attendre(Math.min(60, +r.headers.get('retry-after') || 12 * (essai + 1)) * 1000, signal); continue;
+    if (code === 401 || /invalid.{0,12}api.?key|api key not valid/i.test(brut)) throw new Error(`${s.nom} refuse cette clé. Vérifie qu’elle est complète.`);
+    if (/data policy|privacy/i.test(brut)) throw new Error('OpenRouter bloque les modèles gratuits. Autorise-les sur openrouter.ai, dans Settings puis Privacy.');
+    if (/json_validate_failed/.test(brut)) throw new Error('La réponse est mal formée.');
+    if (code === 429) {
+      const attente = delai(brut) || +r.headers.get('retry-after') || 0;
+      if (/free-models-per-day/.test(brut)) throw new Error('Les 50 passages gratuits du jour sont utilisés. Reprends demain : les chapitres terminés sont gardés.');
+      if (attente > 90 || /per day|\bTPD\b|\bRPD\b|PerDay/i.test(brut) || essai > 5) { limite = true; exclus.add(modele); continue; }
+      if (id === 'openrouter' && !attente) { limite = true; exclus.add(modele); continue; }     // ce modèle est saturé : au suivant
+      await attendre((attente + 1 || 15) * 1000 + (attente ? 0 : 14000), signal); continue;
     }
-    if (r.status >= 500 && essai < 3) { await attendre(4000 * (essai + 1), signal); continue; }
-    if (r.status === 401 || /api.?key/i.test(detail)) throw new Error(`${s.nom} refuse cette clé. Vérifie qu’elle est complète.`);
-    if ([400, 403, 404, 422].includes(r.status) && /model|tier|subscription/i.test(detail)) { exclus.add(modele); continue; }
-    throw new Error(`${s.nom} a répondu par une erreur ${r.status}.`);
+    if (code === 402) throw new Error(`${s.nom} demande un paiement pour cette clé : son offre gratuite a peut-être changé. Essaie un autre service ou « Copier-coller ».`);
+    if (code >= 500 && essai < 3) { await attendre(4000 * (essai + 1), signal); if (id === 'openrouter') exclus.add(modele); continue; }
+    if ([400, 403, 404, 413, 422, 502, 503].includes(code)) { exclus.add(modele); continue; }
+    throw new Error(`${s.nom} a répondu par une erreur ${code}.`);
   }
 }
+async function tester() {
+  const r = await interroger('Réponds uniquement avec cet objet JSON : {"ok":true}', undefined, 300);
+  if (!/ok/.test(r)) throw new Error('Le service répond, mais pas comme prévu.');
+}
 
-return { SERVICES, interroger };
+return { SERVICES, choisirGratuits, delai, interroger, tester };
 })();
 // ===== js/analyse/relecture.js =====
-const m11 = (() => {
+const m15 = (() => {
 // Fait relire les chapitres un par un, en commençant par celui qu'on écoute. Chaque chapitre terminé est enregistré.
-const { garderLivre } = m2;
-const { distribuer } = m7;
-const { morceaux, demande, lireReponse, appliquer, recompter } = m9;
-const { interroger } = m10;
+const { garderLivre, reglages } = m2;
+const { distribuer } = m10;
+const { morceaux, demande, lireReponse, appliquer, recompter } = m13;
+const { interroger, SERVICES } = m14;
 
 const travail = { livre: null, chapitre: -1, part: 0, message: '', suivre: () => {} };
 let arret = null;
@@ -1070,7 +1512,7 @@ async function relire(livre, chapitres, change) {
     for (const c of chapitres) {
       if (signal.aborted) break;
       Object.assign(travail, { chapitre: c, part: 0 }); travail.suivre();
-      const { liste, parts } = morceaux(livre.segments[c]);
+      const { liste, parts } = morceaux(livre.segments[c], SERVICES[reglages.ia]?.signes, SERVICES[reglages.ia]?.repliques);
       for (let k = 0; k < parts.length; k++) {
         for (let essai = 0; ; essai++) {
           try {
@@ -1094,24 +1536,25 @@ async function relire(livre, chapitres, change) {
 return { travail, relus, arreter, terminer, relire };
 })();
 // ===== js/ui/voix.js =====
-const m12 = (() => {
+const m16 = (() => {
 // Feuille « Voix » : la distribution des rôles
 const { el, feuille, dire, couleur, pastille, fermer } = m1;
 const { garderLivre } = m2;
 const { TONS: JEUX } = m3;
-const { relus } = m11;
-const { NARRATEUR, distribuer, moteur } = m7;
+const { locale, NOMS_LANGUES } = m12;
+const { relus } = m15;
+const { NARRATEUR, distribuer, moteur } = m10;
 
-async function ouvrirVoix(livre, lecteur, change, reglages, ia) {
+async function ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue) {
   lecteur.arreter();
   const voix = await distribuer(livre), m = moteur(), d = livre.voix[m.roles];
-  if (!voix.length) return feuille('Voix', [el('p', {}, 'Aucune voix française n’est disponible ici. Ajoutes-en une dans les réglages du téléphone, ou choisis les voix neuronales dans les réglages de Conteur.')]);
+  if (!voix.length) return feuille('Voix', [el('p', {}, 'Aucune voix n’est disponible ici. Ajoutes-en une dans les réglages du téléphone, ou choisis les voix neuronales dans les réglages de Conteur.')]);
   const TONS = [[.74, 'Très grave'], [.86, 'Grave'], [1, 'Naturel'], [1.14, 'Aigu'], [1.26, 'Très aigu']];
   const garder = async () => { await garderLivre(livre); change(); };
   const ecouter = async nom => {
     m.stop(); m.debloquer();
-    const s = livre.segments.flat().find(x => (x.qui || NARRATEUR) === nom && x.t.length > 15) || { t: 'Voici ma voix.' };
-    try { await m.dire({ segs: [s], unite: { de: 0, a: 0 }, depart: 0, voixPour: () => d[nom], vitesse: 1, livre: livre.id, surPhrase() {} }); } catch (e) { dire(e.message); }
+    const s = livre.segments.flat().find(x => (x.qui || NARRATEUR) === nom && x.t.length > 15) || { t: { en: 'This is my voice.', ru: 'Вот мой голос.' }[livre.langue] || 'Voici ma voix.' };
+    try { await m.dire({ segs: [s], unite: { de: 0, a: 0 }, depart: 0, voixPour: () => d[nom], vitesse: 1, livre: livre.id, locale: locale(livre), surPhrase() {} }); } catch (e) { dire(e.message); }
   };
   const ligne = (nom, affiche, nb, genre) => {
     d[nom] ||= { voix: voix[0].id, ton: 1 };
@@ -1124,20 +1567,25 @@ async function ouvrirVoix(livre, lecteur, change, reglages, ia) {
         el('select', { 'aria-label': `Hauteur de ${affiche}`, disabled: !!voix.find(v => v.id === d[nom].voix)?.acteur, onchange: e => { d[nom].ton = +e.target.value; d[nom].main = true; garder(); } },
           ...TONS.map(([t, n]) => el('option', { value: t, selected: t === d[nom].ton }, n)))),
       genre && el('button', { className: 'lien', onclick: async () => {
-        const p = livre.personnages.find(p => p.nom === nom); p.genre = p.genre === 'f' ? 'm' : 'f'; p.main = true; delete d[nom]; await distribuer(livre); change(); ouvrirVoix(livre, lecteur, change, reglages, ia);
+        const p = livre.personnages.find(p => p.nom === nom); p.genre = p.genre === 'f' ? 'm' : 'f'; p.main = true; delete d[nom]; await distribuer(livre); change(); ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue);
       } }, genre === 'f' ? 'C’est un homme' : 'C’est une femme'));
   };
   const hors = m.id !== 'azure' ? null : el('button', { className: 'secondaire', onclick: async e => {
     const b = e.target; b.disabled = true;
     const c = lecteur.chapitre, segs = livre.segments[c], voixPour = s => d[s.qui || NARRATEUR] || d[NARRATEUR]; let us = m.unites(segs, voixPour);
     try {
-      for (let i = 0; i < us.length; i++) { b.textContent = `Enregistrement : ${i + 1} sur ${us.length}`; try { await m.preparer({ segs, unite: us[i], voixPour, livre: livre.id }); } catch (x) { if (!x.recommencer) throw x; us = m.unites(segs, voixPour); i = -1; } }
+      for (let i = 0; i < us.length; i++) { b.textContent = `Enregistrement : ${i + 1} sur ${us.length}`; try { await m.preparer({ segs, unite: us[i], voixPour, livre: livre.id, locale: locale(livre) }); } catch (x) { if (!x.recommencer) throw x; us = m.unites(segs, voixPour); i = -1; } }
       b.textContent = 'Chapitre disponible hors connexion';
     } catch (x) { b.disabled = false; b.textContent = 'Garder ce chapitre hors connexion'; dire(x.message); }
   } }, 'Garder ce chapitre hors connexion');
-  feuille('Voix', [el('button', { className: 'choix', onclick: reglages }, 'Type de voix : ' + m.nom, el('span', { className: 'lien', style: 'margin-left:auto' }, 'Changer')),
+  const actuelle = livre.langue === 'en' ? 'en-' + (livre.region || 'US') : livre.langue || 'fr';
+  const choix = [['fr', 'Français'], ['en-US', 'Anglais américain'], ['en-GB', 'Anglais britannique'], ['ru', 'Russe']];
+  if (!choix.some(([k]) => k === actuelle)) choix.push([actuelle, NOMS_LANGUES[actuelle] || actuelle]);
+  const langue = el('label', { className: 'champ' }, el('span', {}, 'Langue du livre'), el('select', { onchange: async e => { const [l, r = ''] = e.target.value.split('-'); await changerLangue(l, r); ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue); } },
+    ...choix.map(([k, n]) => el('option', { value: k, selected: k === actuelle }, n))));
+  feuille('Voix', [langue, el('button', { className: 'choix', onclick: reglages }, 'Type de voix : ' + m.nom, el('span', { className: 'lien', style: 'margin-left:auto' }, 'Changer')),
     el('button', { className: 'choix', onclick: ia }, `Analyse par IA : ${relus(livre)} chapitre${relus(livre) > 1 ? 's' : ''} sur ${livre.chapitres.length}`, el('span', { className: 'lien', style: 'margin-left:auto' }, 'Ouvrir')), hors, ligne(NARRATEUR, 'Narrateur'), ...livre.personnages.map(p => ligne(p.nom, p.nom, p.repliques, p.genre)),
-    el('button', { className: 'secondaire', onclick: async () => { await distribuer(livre, true); change(); ouvrirVoix(livre, lecteur, change, reglages, ia); } }, 'Redistribuer toutes les voix')]);
+    el('button', { className: 'secondaire', onclick: async () => { await distribuer(livre, true); change(); ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue); } }, 'Redistribuer toutes les voix')]);
 }
 
 // Corriger qui dit la phrase en cours (toute la réplique du même paragraphe suit)
@@ -1167,7 +1615,7 @@ function corriger(livre, lecteur, change) {
 return { ouvrirVoix, corriger };
 })();
 // ===== js/livre/zip.js =====
-const m13 = (() => {
+const m17 = (() => {
 // Lecteur ZIP minimal (un ePub est un ZIP). Aucune bibliothèque externe.
 async function ouvrirZip(buffer) {
   const v = new DataView(buffer), octets = new Uint8Array(buffer);
@@ -1215,9 +1663,9 @@ async function ouvrirZip(buffer) {
 return { ouvrirZip };
 })();
 // ===== js/livre/epub.js =====
-const m14 = (() => {
+const m18 = (() => {
 // ePub -> { titre, auteur, langue, couverture, chapitres: [{ titre, paras: [texte] }] }
-const { ouvrirZip } = m13;
+const { ouvrirZip } = m17;
 
 const xml = s => new DOMParser().parseFromString(s, 'application/xml');
 const tous = (n, nom) => [...n.getElementsByTagNameNS('*', nom)];
@@ -1334,7 +1782,7 @@ async function lireEpub(buffer) {
   const couv = [...items.values()].find(i => /cover-image/.test(i.props)) || items.get(idCouv);
   let couverture = null;
   if (couv && /^image\//.test(couv.type)) { const o = await zip.lire(couv.href); if (o) couverture = new Blob([o], { type: couv.type }); }
-  return { titre: meta('title') || 'Sans titre', auteur: meta('creator'), langue: (meta('language') || 'fr').slice(0, 2).toLowerCase(), couverture, chapitres: reunis };
+  return { titre: meta('title') || 'Sans titre', auteur: meta('creator'), langue: meta('language'), couverture, chapitres: reunis };
 }
 
 function lireTexte(txt, nom) {
@@ -1347,18 +1795,258 @@ function lireTexte(txt, nom) {
   for (const l of paras) {
     const t = net(l);
     if (!t) continue;
-    if (/^(chapitre|partie|prologue|épilogue)\b.{0,60}$/i.test(t)) { if (ch.paras.length) chapitres.push(ch); ch = { titre: t, paras: [] }; }
+    if (/^(?:chapitre|partie|prologue|épilogue|epilogue|chapter|part|book|глава|часть|пролог|эпилог)(?!\p{L}).{0,60}$/iu.test(t)) { if (ch.paras.length) chapitres.push(ch); ch = { titre: t, paras: [] }; }
     ch.paras.push(t);
   }
   if (ch.paras.length) chapitres.push(ch);
   if (!chapitres.length) throw new Error('Ce fichier est vide.');
-  return { titre: nom.replace(/\.\w+$/, ''), auteur: '', langue: 'fr', couverture: null, chapitres };
+  return { titre: nom.replace(/\.\w+$/, ''), auteur: '', langue: '', couverture: null, chapitres };
 }
 
 return { lireEpub, lireTexte };
 })();
+// ===== js/livre/pdf.js =====
+const m19 = (() => {
+// PDF -> même format qu'un ePub : { titre, auteur, langue, couverture, chapitres: [{ titre, paras, pages }], pdf }
+// PDF.js (Mozilla, licence Apache 2.0) donne des bouts de texte placés sur la page ; ici on reconstruit lignes, paragraphes et chapitres.
+const net = s => s.replace(/[\s\u00a0\u202f]+/g, ' ').trim();
+const FIN = /[.!?…:;»”"’)]\s*$/, TITRE = /^(?:chapitre|partie|livre|prologue|épilogue|préface|avant-propos|introduction|conclusion|chapter|part|book|preface|foreword|epilogue|глава|часть|книга|пролог|эпилог|предисловие)(?!\p{L})/iu;
+const mediane = l => { const t = [...l].sort((a, b) => a - b); return t[t.length >> 1] || 0; };
+const mode = (l, pas = 1) => { const n = new Map(); for (const [v, p] of l) { const k = Math.round(v / pas) * pas; n.set(k, (n.get(k) || 0) + p); } return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] || 0; };
+
+// --- Bouts de texte -> lignes ---
+function lignesDe(items, page) {
+  const l = []; let d = null;
+  for (const it of items) {
+    const [a, b, , , x, y] = it.transform, h = Math.hypot(it.transform[2], it.transform[3]) || it.height;
+    if (Math.abs(b) > Math.abs(a) * .2) continue;                         // texte pivoté : filigrane, marge
+    const str = it.str.replace(/[\ufb00-\ufb06]/g, c => c.normalize('NFKC')).replace(/\u0000/g, '');
+    if (!str.trim()) { if (d && str) d.espace = true; continue; }
+    const x2 = x + it.width;
+    if (d && Math.abs(y - d.y) < Math.max(h, d.h) * .45 && x > d.x2 - h * 1.5) {
+      // petit chiffre surélevé : appel de note, on ne le lit pas
+      if (h < d.h * .78 && /^[\d*†]{1,3}$/.test(str.trim()) && y > d.y + d.h * .1) { d.x2 = Math.max(d.x2, x2); continue; }
+      if (d.h < h * .78 && /^[\d*†]{1,3}$/.test(d.t.trim())) Object.assign(d, { t: '', h, y });
+      d.t += (d.espace || x - d.x2 > h * .18) && !/\s$/.test(d.t) && d.t ? ' ' + str.trimStart() : str;
+      d.x2 = Math.max(d.x2, x2); d.poids += str.length; d.espace = /\s$/.test(str);
+      if (str.length > d.gros) { d.gros = str.length; d.h = h; }
+    } else { d = { t: str, x, x2, y, h, page, poids: str.length, gros: str.length, espace: /\s$/.test(str) }; l.push(d); }
+  }
+  for (const x of l) x.t = net(x.t);
+  return l.filter(x => x.t);
+}
+
+// --- En-têtes, pieds de page, numéros, notes, lignes de sommaire ---
+const NUMERO = /^(?:[-–—\s|]*(?:page|p\.|стр\.?)?\s*(?:\d{1,4}|[ivxlc]{1,7})(?:\s*(?:\/|sur|of|из)\s*\d{1,4})?[-–—\s|]*)$/iu;
+function nettoyer(pages, corps) {
+  const vus = new Map(), forme = t => t.toLowerCase().replace(/\d+|\b[ivxlc]+\b/g, '#').replace(/[^\p{L}#]+/gu, ' ').trim();
+  const bords = p => {
+    const t = [...p.lignes].sort((a, b) => b.y - a.y), pris = [];
+    for (const l of [t, [...t].reverse()]) for (let i = 0; i < Math.min(3, l.length); i++) {
+      if (l[i].y < p.haut * .85 && l[i].y > p.haut * .15) break;
+      // même ligne coupée en deux (titre à gauche, numéro à droite) ou ligne détachée
+      const suivante = l.slice(i + 1).find(x => Math.abs(x.y - l[i].y) > 2);
+      if (suivante && Math.abs(suivante.y - l[i].y) < Math.max(corps, l[i].h) * 1.55) break;
+      pris.push(l[i]);
+    }
+    return pris;
+  };
+  const cle = l => forme(l.t) + '@' + Math.round(l.y / 6);
+  for (const p of pages) { p.bords = bords(p); for (const f of new Set(p.bords.map(cle))) vus.set(f, (vus.get(f) || 0) + 1); }
+  for (const p of pages) {
+    const b = new Set(p.bords);
+    p.lignes = p.lignes.filter(l => !(b.has(l) && (NUMERO.test(l.t) || (vus.get(cle(l)) >= 3 && l.t.length < 110 && forme(l.t)))) && !/(?:\.\s?){5,}\s*\d*$/.test(l.t));
+    // notes de bas de page : petites lignes en bas, la première commence par un numéro
+    let k = p.lignes.length; while (k > 0 && p.lignes[k - 1].h < corps * .9 && p.lignes[k - 1].y < p.haut * .45) k--;
+    if (k < p.lignes.length && k > 0 && /^(?:\d{1,3}|[*†])/.test(p.lignes[k].t)) p.lignes.length = k;
+  }
+}
+
+const GARDE = /^(?:il|elle|ils|elles|on|je|tu|nous|vous|ce|moi|toi|lui|leur|là|ci|même|mêmes|t|être|dire|то|либо|нибудь|ка)(?!\p{L})/iu;
+// « inter- » + « rompu » : mot coupé ou vrai trait d'union ? On regarde comment le reste du livre l'écrit.
+function coller(a, b, mots) {
+  const m = a.match(/([\p{L}’'-]*\p{L})[-‐\u00ad]$/u), n = b.match(/^\p{Ll}[\p{L}-]*/u);
+  if (!m || !n) return /[-–—]$/.test(a) && /\p{L}-$/u.test(a) ? a + b : a + ' ' + b;
+  const uni = (m[1] + n[0]).toLowerCase(), trait = (m[1] + '-' + n[0]).toLowerCase();
+  const garde = !/\u00ad$/.test(a) && !mots.has(uni) && (mots.has(trait) || GARDE.test(n[0]));
+  return a.slice(0, -1) + (garde ? '-' : '') + b;
+}
+
+// --- Lignes -> paragraphes -> chapitres. plan = [{ titre, page, y }] tiré des signets du PDF ---
+function structurer(pages, plan = []) {
+  const toutes = pages.flatMap(p => p.lignes), corps = mode(toutes.map(l => [l.h, l.t.length]), .5) || 10;
+  nettoyer(pages, corps);
+  const lignes = pages.flatMap(p => p.lignes);
+  if (!lignes.length) return [];
+  const mots = new Set(lignes.flatMap(l => l.t.toLowerCase().match(/[\p{L}’'-]*\p{L}(?=[^\p{L}-]|$)/gu)?.slice(0, -1) || []));
+  const normales = lignes.filter(l => Math.abs(l.h - corps) < corps * .12);
+  const ecarts = []; for (let i = 1; i < normales.length; i++) { const e = normales[i - 1].y - normales[i].y; if (normales[i].page === normales[i - 1].page && e > 0 && e < corps * 3) ecarts.push(e); }
+  const interligne = mediane(ecarts) || corps * 1.2;
+  // Marges de chaque page, colonne par colonne. Gauche = la plus petite marge assez fréquente (les dialogues sont souvent en retrait)
+  const droites = [];
+  for (const p of pages) {
+    const n = p.lignes.filter(l => Math.abs(l.h - corps) < corps * .12), compte = new Map();
+    for (const l of n) { const k = Math.round(l.x / 2) * 2; compte.set(k, (compte.get(k) || 0) + 1); }
+    const large = Math.max(1, ...n.map(l => l.x2)) - Math.min(...n.map(l => l.x), 0);
+    p.cols = [];
+    for (const [x, c] of [...compte].sort((a, b) => a[0] - b[0])) if (c >= Math.max(2, n.length * .08) && (!p.cols.length || (x - p.cols.at(-1).g > large * .3 && n.filter(l => l.x >= x - 2).length > n.length * .25 && n.filter(l => l.x < x - 2 && l.x2 > x + corps).length < n.length * .1))) p.cols.push({ g: x });
+    p.cols.forEach((c, i) => { const f = p.cols[i + 1]?.g ?? Infinity, l = n.filter(l => l.x >= c.g - 2 && l.x < f - 2).map(l => l.x2).sort((a, b) => a - b); c.r = l[Math.floor(l.length * .92)] || 0; });
+    if (p.cols.length === 1) droites.push(p.cols[0].r - p.cols[0].g);
+  }
+  const infos = new Map(pages.map(p => [p.n, p])), largeur = [...droites].sort((a, b) => a - b)[Math.floor(droites.length * .8)] || 0;
+  const marge = l => { const p = infos.get(l.page), c = p?.cols.findLast(c => l.x >= c.g - corps) || p?.cols[0]; return c ? [c.g, p.cols.length === 1 ? Math.max(c.r, c.g + largeur) : c.r] : [l.x, l.x2]; };
+
+  const signets = plan.filter(s => s.titre && s.page).sort((a, b) => a.page - b.page || (b.y ?? 1e9) - (a.y ?? 1e9));
+  const paras = []; let d = null, prec = null, ks = 0;
+  for (const l of lignes) {
+    const [g, r] = marge(l), grand = l.h > corps * 1.15, puce = /^[•▪◦●‣■□➢✓·]/.test(l.t);
+    const debuts = [];
+    while (ks < signets.length && (signets[ks].page < l.page || (signets[ks].page === l.page && (signets[ks].y == null || l.y - l.h * .5 <= signets[ks].y)))) debuts.push(signets[ks++]);
+    let neuf = !d || debuts.length > 0;
+    if (!neuf) {
+      const court = prec.x2 < marge(prec)[1] - corps * 2.2, retrait = l.x > g + corps * .7 && l.x < g + corps * 6;
+      const taille = Math.abs(l.h - prec.h) > corps * .12, tiret = /^[—–―]\s*\S|^-\s+\S/.test(l.t), fini = FIN.test(prec.t);
+      const lettrine = prec.t.length === 1 && prec.h > corps * 1.6;
+      const colonne = l.y > prec.y + corps && l.page === prec.page;
+      if (lettrine) neuf = false;
+      else if (puce || (l.t.length === 1 && l.h > corps * 1.6)) neuf = true;
+      else if (l.page !== prec.page || colonne) neuf = grand || prec.h > corps * 1.15 || (fini && (court || retrait || tiret));
+      else neuf = (taille && !(grand && prec.h > corps * 1.15 && prec.y - l.y < l.h * 1.8)) || prec.y - l.y > Math.max(interligne * 1.4, l.h * 1.7) || (retrait && prec.x < g + corps * .5) || (retrait && fini) || (fini && court) || (tiret && fini);
+    }
+    if (neuf) { d = { t: l.t, page: l.page, grand, centre: Math.abs((l.x - g) - (r - l.x2)) < corps * 2 && l.x > g + corps * 2, y: l.y, debuts }; paras.push(d); }
+    else d.t = prec.t.length === 1 && prec.h > corps * 1.6 ? d.t + l.t : d.grand && TITRE.test(d.t) && /^\S+\s+\S+$/.test(d.t) ? d.t + '. ' + l.t : coller(d.t, l.t, mots);
+    prec = l;
+  }
+  for (const p of paras) p.t = net(p.t.replace(/\u00ad/g, '').replace(/^[•▪◦●‣■□➢✓·]\s*/, ''));
+
+  // Chapitres : signets du PDF, sinon titres repérés à l'œil, sinon tranches de pages
+  const chapitres = []; let ch = null;
+  const ouvrir = titre => { ch = { titre, paras: [], pages: [] }; chapitres.push(ch); };
+  const ajouter = p => { if (!/[\p{L}\p{N}]/u.test(p.t)) return; if (!ch) ouvrir(''); ch.paras.push(p.t); ch.pages.push(p.page); };
+  if (signets.length > 1) for (const p of paras) { if (p.debuts.length) ouvrir(p.debuts.at(-1).titre); ajouter(p); }
+  else {
+    const seul = /^(?:[IVXLC]{1,7}|\d{1,3})\.?$/, estTitre = (p, i) => p.t.length < 90 && ((TITRE.test(p.t) && p.t.length < 60 && !/[,;]$/.test(p.t) && (p.grand || p.centre || /^\S+(?:\s+(?:\d+|[IVXLC]+|\p{Lu}))?/u.test(p.t) && !/[.!?]$/.test(p.t))) || (p.grand && (seul.test(p.t) || p.t.length > 2)) || (p.centre && seul.test(p.t)));
+    const marques = paras.map(estTitre), n = marques.filter((x, i) => x && !marques[i - 1]).length;
+    if (n > 1 && n < Math.max(4, pages.length * 1.2)) paras.forEach((p, i) => {
+      if (marques[i]) { if (!ch || ch.paras.length > (ch.lignesTitre || 0)) { ouvrir(p.t); ch.lignesTitre = 0; } else if ((ch.titre + p.t).length < 85) ch.titre += (/[.:]$/.test(ch.titre) ? ' ' : ' : ') + p.t; ajouter(p); ch.lignesTitre = ch.paras.length; }
+      else ajouter(p);
+    });
+    else {
+      const pas = 15, total = pages.at(-1).n; let fin = 0;
+      for (const p of paras) { if (p.page > fin) { const a = fin + 1; fin = Math.ceil(p.page / pas) * pas; ouvrir(total <= pas ? 'Texte' : `Pages ${Math.max(a, fin - pas + 1)} à ${Math.min(fin, total)}`); } ajouter(p); }
+    }
+  }
+  return chapitres.filter(c => c.paras.length).map((c, i) => ({ titre: net(c.titre) || (i ? `Partie ${i + 1}` : 'Début'), paras: c.paras, pages: c.pages }));
+}
+
+// --- PDF.js ---
+let lib = null;
+async function moteurPdf() {
+  if (lib) return lib;
+  try {
+    const m = await import(new URL('pdf-lecteur.js', document.baseURI).href);
+    m.GlobalWorkerOptions.workerSrc = new URL('pdf-moteur.js', document.baseURI).href;
+    return lib = m;
+  } catch { throw new Error('Le lecteur de PDF est introuvable. Vérifie que pdf-lecteur.js et pdf-moteur.js sont bien sur GitHub, à côté de index.html.'); }
+}
+async function ouvrirPdf(octets) {
+  const m = await moteurPdf();
+  try { return await m.getDocument({ data: new Uint8Array(octets).slice(), isEvalSupported: false, verbosity: 0 }).promise; }
+  catch (e) {
+    if (e.name === 'PasswordException') throw new Error('Ce PDF est protégé par un mot de passe. Enregistre-en une copie sans mot de passe, puis réessaie.');
+    if (e.name === 'InvalidPDFException') throw new Error('Ce PDF est abîmé ou incomplet.');
+    throw new Error('Ce PDF n’a pas pu être ouvert. Vérifie que pdf-moteur.js est bien sur GitHub.');
+  }
+}
+async function dessiner(doc, n, largeur, canevas) {
+  const page = await doc.getPage(n), v = page.getViewport({ scale: 1 }), viewport = page.getViewport({ scale: largeur / v.width });
+  canevas.width = Math.round(viewport.width); canevas.height = Math.round(viewport.height);
+  const tache = page.render({ canvasContext: canevas.getContext('2d'), canvas: canevas, viewport });
+  await tache.promise; page.cleanup();
+}
+async function planDe(doc) {
+  let l = await doc.getOutline().catch(() => null);
+  if (l?.length === 1 && l[0].items?.length) l = l[0].items;
+  // « Première partie » contenant les chapitres : on descend d'un niveau
+  if (l?.length) l = l.flatMap(x => x.items?.length > 1 && x.items.length < 200 && l.length < 12 ? [x, ...x.items] : [x]);
+  const plan = [];
+  for (const x of (l || []).slice(0, 400)) try {
+    const dest = typeof x.dest === 'string' ? await doc.getDestination(x.dest) : x.dest;
+    if (!dest) continue;
+    const page = (typeof dest[0] === 'number' ? dest[0] : await doc.getPageIndex(dest[0])) + 1;
+    plan.push({ titre: net(x.title || '').slice(0, 120), page, y: dest[1]?.name === 'XYZ' && dest[3] != null ? dest[3] : /^FitB?H$/.test(dest[1]?.name) ? dest[2] : null });
+  } catch {}
+  return plan;
+}
+async function lirePdf(octets, nom, avance = () => {}) {
+  const doc = await ouvrirPdf(octets);
+  try {
+    const pages = [];
+    for (let n = 1; n <= doc.numPages; n++) {
+      const page = await doc.getPage(n), v = page.getViewport({ scale: 1 }), c = await page.getTextContent();
+      const [x0, y0] = page.view;                                       // certaines pages ne commencent pas à zéro
+      pages.push({ n, haut: v.height, lignes: lignesDe(c.items.filter(i => i.transform).map(i => x0 || y0 ? { ...i, transform: [...i.transform.slice(0, 4), i.transform[4] - x0, i.transform[5] - y0] } : i), n) });
+      page.cleanup();
+      if (n % 5 === 0) { avance(n, doc.numPages); await new Promise(r => setTimeout(r)); }
+    }
+    const lettres = pages.reduce((s, p) => s + p.lignes.reduce((a, l) => a + l.t.length, 0), 0), vides = pages.filter(p => !p.lignes.length).length;
+    if (lettres < 40 || (vides > doc.numPages * .8 && lettres < doc.numPages * 60))
+      throw new Error('Ce PDF ne contient que des images de pages (un scan) : il n’y a pas de texte à lire.');
+    const chapitres = structurer(pages, await planDe(doc));
+    if (!chapitres.length) throw new Error('Aucun texte lisible dans ce PDF.');
+    const info = (await doc.getMetadata().catch(() => null))?.info || {}, t = net(info.Title || '');
+    const titre = t.length > 2 && !/^(?:microsoft word|untitled|sans titre|document\d*$|без имени)|\.(?:docx?|pdf|indd|odt|tex|qxd)$/i.test(t) ? t : net(nom.replace(/\.pdf$/i, '').replace(/[_]+/g, ' ')) || 'Document';
+    let couverture = null;
+    try { const k = document.createElement('canvas'); await dessiner(doc, 1, 320, k); couverture = await new Promise(r => k.toBlob(r, 'image/jpeg', .8)); } catch {}
+    return { titre, auteur: net(info.Author || ''), langue: '', couverture, chapitres, pdf: octets, scans: vides };
+  } finally { doc.destroy(); }
+}
+
+return { lignesDe, structurer, ouvrirPdf, dessiner, lirePdf };
+})();
+// ===== js/ui/page.js =====
+const m20 = (() => {
+// « Voir la page » : la page d'origine d'un PDF, avec ses images et ses tableaux
+const { el, feuille, dire, $ } = m1;
+const { lireAudio } = m2;
+const { ouvrirPdf, dessiner } = m19;
+
+const pageDe = (livre, c, i) => { const s = livre.segments[c]?.[i]; return s && livre.pages?.[c]?.[s.p] || null; };
+// Premier passage lu à partir d'une page donnée
+function versPage(livre, n) {
+  for (let c = 0; c < livre.segments.length; c++) { const i = livre.segments[c].findIndex(s => livre.pages[c][s.p] >= n); if (i >= 0) return { c, i }; }
+  return null;
+}
+async function ouvrirPage(livre, lecteur, aller) {
+  const garde = await lireAudio('pdf-' + livre.id).catch(() => null);
+  if (!garde) return dire('Les pages d’origine ne sont pas sur cet appareil. Ajoute à nouveau le PDF pour les retrouver.', 7000);
+  let n = pageDe(livre, lecteur.chapitre, lecteur.i) || 1, doc, tour = 0;
+  const canevas = el('canvas', { className: 'page' }), numero = el('span', { role: 'status' }), avant = el('button', { className: 'secondaire' }, 'Précédente'), apres = el('button', { className: 'secondaire' }, 'Suivante');
+  const lire = el('button', { className: 'principal' }, 'Écouter à partir d’ici');
+  feuille('Page d’origine', [el('div', { className: 'tourner' }, avant, numero, apres), canevas, lire]);
+  numero.textContent = 'Ouverture…';
+  const fermeture = () => { tour = -1; doc?.destroy(); };
+  $('#feuille').addEventListener('close', fermeture, { once: true });
+  try { doc = await ouvrirPdf(garde.son); } catch (e) { return dire(e.message, 8000); }
+  if (tour < 0) return doc.destroy();
+  const montrer = async k => {
+    n = Math.min(Math.max(1, k), doc.numPages); const moi = ++tour;
+    numero.textContent = `${n} sur ${doc.numPages}`; avant.disabled = n === 1; apres.disabled = n === doc.numPages;
+    const temp = document.createElement('canvas');
+    try { await dessiner(doc, n, Math.min(1600, Math.round((canevas.clientWidth || 340) * Math.min(3, devicePixelRatio * 1.3))), temp); } catch { if (moi === tour) dire('Cette page n’a pas pu être affichée.'); return; }
+    if (moi !== tour) return;
+    canevas.width = temp.width; canevas.height = temp.height; canevas.getContext('2d').drawImage(temp, 0, 0);
+    canevas.setAttribute('aria-label', `Page ${n}`);
+  };
+  avant.onclick = () => montrer(n - 1); apres.onclick = () => montrer(n + 1);
+  lire.onclick = () => { const e = versPage(livre, n); if (!e) return dire('Il n’y a plus de texte après cette page.'); $('#feuille').close(); aller(e.c, e.i); if (!lecteur.joue) lecteur.lire(); };
+  montrer(n);
+}
+
+return { pageDe, versPage, ouvrirPage };
+})();
 // ===== js/livre/demo.js =====
-const m15 = (() => {
+const m21 = (() => {
 // Petit texte original, pour essayer les voix sans importer de livre.
 const DEMO = `Chapitre 1 : Le phare
 La pluie tombait depuis trois jours quand Marie poussa la porte du phare. Une lampe brûlait encore au fond de la pièce.
@@ -1383,10 +2071,53 @@ Tout en haut, le vent faisait trembler les vitres. Antoine s'agenouilla devant l
 Le gardien éclata de rire. Il posa sa lanterne contre la vitre, et la petite flamme brilla sur la mer.
 — Voilà qui les fera attendre, dit le gardien en souriant. Au travail, les enfants.`;
 
-return { DEMO };
+const DEMO_EN = `Chapter 1: The Lighthouse
+It had been raining for three days when Mary pushed open the lighthouse door. A single lamp was still burning at the back of the room.
+“Is anybody there?” called Mary.
+“Shut the door,” Anthony answered, “you're letting the sea in!”
+She obeyed, then shook out her coat.
+“You always exaggerate,” she sighed.
+“Never about a storm.”
+Heavy steps echoed on the stairs. The old keeper was coming down, a lantern in his hand.
+“You're just in time, both of you,” the old keeper growled. “The light has stopped turning.”
+“Since when?” whispered Mary, frightened.
+“Since this morning. And there's a ship coming.”
+Anthony grabbed the toolbox and turned to Mary.
+“Hold the lantern!” he shouted. “Hurry!”
+Chapter 2: The Lantern
+At the very top, the wind was shaking the windows. Anthony knelt down in front of the machine.
+“It's the big wheel.” He frowned. “It's stuck.”
+“Can you fix it?”
+“With a little patience, yes.”
+“We don't have patience,” Mary snapped, “we have a ship!”
+The keeper burst out laughing. He set his lantern against the glass, and the little flame shone over the sea.
+“That will make them wait,” said the keeper, smiling. “Now, to work, children.”`;
+const DEMO_RU = `Глава 1. Маяк
+Дождь шёл уже три дня, когда Мария толкнула дверь маяка. В глубине комнаты ещё горела лампа.
+— Есть здесь кто-нибудь? — спросила Мария.
+— Закрой скорее дверь, — ответил Антон, — ты впустишь сюда море!
+Она послушалась и стряхнула воду с пальто.
+— Ты всегда преувеличиваешь, — вздохнула она.
+— Только не когда речь о буре.
+На лестнице послышались тяжёлые шаги. Старый смотритель спускался вниз с фонарём в руке.
+— Вы вовремя, — проворчал старый смотритель. — Маяк больше не вращается.
+— С каких пор? — испуганно прошептала Мария.
+— С самого утра. И сюда идёт корабль.
+Антон схватил ящик с инструментами и повернулся к Марии.
+— Держи фонарь! — крикнул он. — Быстрее!
+Глава 2. Фонарь
+На самом верху ветер сотрясал стёкла. Антон опустился на колени перед механизмом.
+— Это большое колесо. — Антон нахмурился. — Его заклинило.
+— Ты сможешь его починить?
+— Если набраться терпения, то да.
+— У нас нет терпения, — резко сказала Мария, — у нас корабль!
+Смотритель рассмеялся. Он поставил фонарь к стеклу, и маленький огонёк засиял над морем.
+— Это заставит их подождать, — сказал смотритель с улыбкой. — А теперь за работу, дети.`;
+
+return { DEMO, DEMO_EN, DEMO_RU };
 })();
 // ===== js/progression.js =====
-const m16 = (() => {
+const m22 = (() => {
 // Progression : ce qui a été écouté dans chaque chapitre, marque-pages, durées. Gardé séparément du livre.
 const { garderPosition, lirePosition, reglages } = m2;
 
@@ -1428,17 +2159,17 @@ function versPart(b, c, i) {
   return total ? (p.slice(0, c).reduce((a, x) => a + x, 0) + signes(b.segments[c].slice(0, i))) / total : 0;
 }
 // Reconnaît un livre à son titre et à son auteur
-const cleTitre = b => (b.titre + '|' + (b.auteur || '')).toLowerCase().normalize('NFD').replace(/[^a-z0-9|]/g, '');
+const cleTitre = b => (b.titre + '|' + (b.auteur || '')).toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}|]/gu, '');
 
 return { poids, minutes, duree, chargerPosition, paragraphe, garder, avancement, reste, fini, chapitresLus, versEndroit, versPart, cleTitre };
 })();
 // ===== js/ui/bibliotheque.js =====
-const m17 = (() => {
+const m23 = (() => {
 // L'accueil : livre en cours, étagères, et titres gardés en mémoire même sans le fichier
 const { $, el, feuille, fermer } = m1;
 const { livres, garderLivre, effacerLivre, effacerAudio, reglages } = m2;
-const { arreter } = m11;
-const { chargerPosition, avancement, reste, duree, fini, chapitresLus } = m16;
+const { arreter } = m15;
+const { chargerPosition, avancement, reste, duree, fini, chapitresLus } = m22;
 
 const pct = b => Math.round(avancement(b) * 100);
 
@@ -1480,11 +2211,11 @@ async function afficherLivres({ ouvrir, ecouter, choisirFichier, sauvegarder }) 
     etagere('À commencer', autres.filter(b => !commence(b))),
     etagere('Terminés', autres.filter(fini)),
     etagere('Gardés en mémoire', l.filter(b => b.archive)),
-    l.some(b => b.id !== 'demo') && Date.now() - (reglages.sauvegarde || 0) > 14 * 864e5 && el('button', { className: 'rappel', onclick: sauvegarder }, el('strong', {}, 'Mets ta bibliothèque à l’abri'), el('span', { className: 'doux' }, reglages.sauvegarde ? 'Ta dernière sauvegarde a plus de deux semaines.' : 'Garde une copie de tes livres et de ta progression dans iCloud.')),
-    !l.length && el('p', { className: 'vide' }, 'Ajoute un ePub sans DRM : Conteur repère les dialogues et donne une voix à chaque personnage. Le livre reste sur ton appareil.'),
+    l.some(b => !/^demo/.test(b.id)) && Date.now() - (reglages.sauvegarde || 0) > 14 * 864e5 && el('button', { className: 'rappel', onclick: sauvegarder }, el('strong', {}, 'Mets ta bibliothèque à l’abri'), el('span', { className: 'doux' }, reglages.sauvegarde ? 'Ta dernière sauvegarde a plus de deux semaines.' : 'Garde une copie de tes livres et de ta progression dans iCloud.')),
+    !l.length && el('p', { className: 'vide' }, 'Ajoute un ePub sans DRM ou un PDF : Conteur repère les dialogues et donne une voix à chaque personnage. Le livre reste sur ton appareil.'),
   ].filter(Boolean));
   $('#zone-import').classList.toggle('second', !!une);
-  $('#essai').hidden = l.some(b => b.id === 'demo');
+  $('#essai').hidden = ['demo', 'demo-en', 'demo-ru'].every(id => l.some(b => b.id === id));
 }
 
 function menu(b, refaire) {
@@ -1492,8 +2223,8 @@ function menu(b, refaire) {
   feuille(b.titre, [
     !b.archive && el('button', { className: 'choix colonne', onclick: agir(async () => {
       const archive = { part: avancement(b), lus: chapitresLus(b) };
-      await effacerAudio(b.id);
-      await garderLivre({ id: b.id, titre: b.titre, auteur: b.auteur, langue: b.langue, couverture: b.couverture, vu: b.vu, analyse: b.analyse, chapitres: b.chapitres, voix: b.voix, genres: Object.fromEntries(b.personnages.map(p => [p.nom, p.genre])), position: b.position, archive });
+      await effacerAudio(b.id); await effacerAudio('pdf-' + b.id);
+      await garderLivre({ id: b.id, titre: b.titre, auteur: b.auteur, langue: b.langue, region: b.region, couverture: b.couverture, vu: b.vu, analyse: b.analyse, chapitres: b.chapitres, voix: b.voix, genres: Object.fromEntries(b.personnages.map(p => [p.nom, p.genre])), position: b.position, archive });
     }) }, el('strong', {}, 'Libérer la place'), el('span', { className: 'doux' }, 'Efface le texte et le son. Le titre, la progression, les marque-pages et les voix restent en mémoire.')),
     el('button', { className: 'choix colonne danger', onclick: () => feuille('Tout effacer ?', [el('p', {}, `« ${b.titre} » et sa progression seront oubliés définitivement.`),
       el('button', { className: 'secondaire danger', onclick: agir(() => effacerLivre(b.id)) }, 'Tout effacer')]) }, el('strong', {}, 'Tout effacer'), el('span', { className: 'doux' }, 'Oublie aussi le titre et la progression.'))]);
@@ -1502,10 +2233,10 @@ function menu(b, refaire) {
 return { afficherLivres };
 })();
 // ===== js/ui/parcours.js =====
-const m18 = (() => {
+const m24 = (() => {
 // « Parcourir » : aller n'importe où dans le livre (chapitres, passages, recherche, marque-pages)
 const { el, feuille, fermer, couleur, pastille } = m1;
-const { poids, minutes, duree, versEndroit, versPart, avancement, garder, paragraphe } = m16;
+const { poids, minutes, duree, versEndroit, versPart, avancement, garder, paragraphe } = m22;
 
 const plat = s => s.toLowerCase().replace(/’/g, "'").replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const extrait = (s, n = 90) => { const t = s.replace(/^[\s—–]+/, '').trim(); return t.length > n ? t.slice(0, t.lastIndexOf(' ', n)) + '…' : t; };
@@ -1590,13 +2321,13 @@ function ouvrirParcours(livre, lecteur, aller) {
 return { ouvrirParcours };
 })();
 // ===== js/ui/ia.js =====
-const m19 = (() => {
+const m25 = (() => {
 // Feuille « Analyse par IA »
 const { el, feuille, dire } = m1;
 const { reglages, garderReglages } = m2;
-const { SERVICES } = m10;
-const { travail, relire, relus, arreter, terminer } = m11;
-const { morceaux, demande, lireReponse, appliquer } = m9;
+const { SERVICES, tester } = m14;
+const { travail, relire, relus, arreter, terminer } = m15;
+const { morceaux, demande, lireReponse, appliquer } = m13;
 
 function ouvrirIA(livre, lecteur, change) {
   const zone = el('div'), n = livre.chapitres.length, c = lecteur.chapitre;
@@ -1615,6 +2346,11 @@ function ouvrirIA(livre, lecteur, change) {
     return [
       el('label', { className: 'champ' }, el('span', {}, `Clé ${s.nom}`), el('input', { type: 'password', value: cle, autocomplete: 'off', autocapitalize: 'off', onchange: e => { (reglages.clesIA ||= {})[id] = e.target.value.trim(); garderReglages(); afficher(); } }),
         el('p', { className: 'doux' }, `${s.aide} Crée ta clé sur `, el('a', { href: 'https://' + s.ou, target: '_blank', rel: 'noopener' }, s.ou), ', puis colle-la ici. Elle reste sur cet appareil.')),
+      el('button', { className: 'secondaire', disabled: !cle, onclick: async e => {
+        const b = e.target; b.disabled = true; b.textContent = 'Test en cours…';
+        try { await tester(); dire(`La clé ${s.nom} fonctionne. Tu peux lancer l’analyse.`); } catch (x) { dire(x.message, 9000); }
+        b.disabled = false; b.textContent = 'Tester la clé';
+      } }, 'Tester la clé'),
       restants.length ? el('button', { className: 'principal', disabled: !cle, onclick: () => lancer(restants) }, relus(livre) ? `Continuer (${restants.length} restant${restants.length > 1 ? 's' : ''})` : 'Analyser tout le livre') : el('p', {}, 'Tout le livre a été relu par l’IA.'),
       el('button', { className: 'secondaire', disabled: !cle, onclick: () => lancer([c]) }, livre.ia?.[c] ? 'Relire à nouveau ce chapitre' : 'Seulement ce chapitre')];
   };
@@ -1639,11 +2375,11 @@ function ouvrirIA(livre, lecteur, change) {
   };
   const afficher = () => {
     if (!zone.isConnected && zone.childElementCount) return;
-    const choix = [['mistral', 'Mistral'], ['gemini', 'Gemini'], ['main', 'Copier-coller']];
+    const choix = [['groq', 'Groq'], ['openrouter', 'OpenRouter'], ['gemini', 'Gemini'], ['main', 'Copier-coller']];
     zone.replaceChildren(
       el('p', {}, 'L’IA lit la scène entière pour comprendre qui parle et sur quel ton, même quand ce n’est pas écrit. Le texte du livre lui est envoyé.'),
       el('p', { className: 'doux' }, `${relus(livre)} chapitre${relus(livre) > 1 ? 's' : ''} sur ${n} relu${relus(livre) > 1 ? 's' : ''}. Tes corrections à la main sont conservées.`),
-      travail.livre === livre ? '' : el('div', { className: 'onglets', role: 'group', 'aria-label': 'Service d’IA' }, ...choix.map(([k, nom]) => el('button', { 'aria-pressed': String(reglages.ia === k), onclick: () => { reglages.ia = k; garderReglages(); afficher(); } }, nom))),
+      travail.livre === livre ? '' : el('div', { className: 'onglets deux', role: 'group', 'aria-label': 'Service d’IA' }, ...choix.map(([k, nom]) => el('button', { 'aria-pressed': String(reglages.ia === k), onclick: () => { reglages.ia = k; garderReglages(); afficher(); } }, nom))),
       ...(reglages.ia === 'main' && travail.livre !== livre ? main() : service()));
   };
   travail.suivre = afficher;
@@ -1654,10 +2390,10 @@ function ouvrirIA(livre, lecteur, change) {
 return { ouvrirIA };
 })();
 // ===== js/sauvegarde.js =====
-const m20 = (() => {
+const m26 = (() => {
 // Sauvegarde : livres, progression, marque-pages, voix, corrections et analyses. Ni les clés, ni l'audio.
 const { livres, garderLivre, garderPosition, reglages, garderReglages } = m2;
-const { chargerPosition, garder, cleTitre } = m16;
+const { chargerPosition, garder, cleTitre } = m22;
 
 const vers64 = async b => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => ko(r.error); r.readAsDataURL(b); });
 const de64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -1719,10 +2455,10 @@ async function restaurer(s) {
 return { preparer, enregistrer, lire, fusionner, restaurer };
 })();
 // ===== js/ui/sauvegarde.js =====
-const m21 = (() => {
+const m27 = (() => {
 const { el, feuille, dire, fermer } = m1;
 const { reglages } = m2;
-const { preparer, enregistrer, lire, restaurer } = m20;
+const { preparer, enregistrer, lire, restaurer } = m26;
 const s = n => n > 1 ? 's' : '';
 const jours = () => reglages.sauvegarde ? Math.floor((Date.now() - reglages.sauvegarde) / 864e5) : null;
 
@@ -1757,10 +2493,11 @@ async function ouvrirSauvegarde(apres) {
 return { jours, ouvrirSauvegarde };
 })();
 // ===== js/lecteur.js =====
-const m22 = (() => {
+const m28 = (() => {
 // Le lecteur : enchaîne les passages, prépare les suivants, gère l'écran verrouillé et la minuterie.
 const { reglages, garderPosition } = m2;
-const { moteur, voixDe } = m7;
+const { locale } = m12;
+const { moteur, voixDe } = m10;
 
 class Lecteur {
   constructor(evts) { this.evts = evts; this.jeton = 0; this.joue = false; }
@@ -1768,7 +2505,7 @@ class Lecteur {
   get segs() { return this.livre.segments[this.chapitre]; }
   options(unite, depart = unite.de) {
     const livre = this.livre;
-    return { segs: this.segs, unite, depart, voixPour: s => voixDe(livre, s.qui), vitesse: reglages.vitesse, livre: this.livre.id };
+    return { segs: this.segs, unite, depart, voixPour: s => voixDe(livre, s.qui), vitesse: reglages.vitesse, livre: this.livre.id, locale: locale(this.livre) };
   }
   async lire(i = this.i) {
     this.moteur?.stop();
@@ -1821,23 +2558,26 @@ class Lecteur {
 return { Lecteur };
 })();
 // ===== js/app.js =====
-const m23 = (() => {
+const m29 = (() => {
 const { $, el, dire, feuille, fermer, couleur, pastille } = m1;
-const { ouvrirReglages } = m8;
-const { ouvrirVoix, corriger } = m12;
-const { livres, garderLivre, effacerAudio, reglages, garderReglages } = m2;
-const { lireEpub, lireTexte } = m14;
-const { DEMO } = m15;
+const { ouvrirReglages } = m11;
+const { ouvrirVoix, corriger } = m16;
+const { livres, garderLivre, effacerAudio, garderAudio, reglages, garderReglages } = m2;
+const { lireEpub, lireTexte } = m18;
+const { lirePdf } = m19;
+const { ouvrirPage, pageDe } = m20;
+const { DEMO, DEMO_EN, DEMO_RU } = m21;
 const { TONS } = m3;
-const { afficherLivres } = m17;
-const { ouvrirParcours } = m18;
-const { ouvrirIA } = m19;
-const { ouvrirSauvegarde } = m21;
-const { travail } = m11;
-const { cleTitre, chargerPosition, garder, minutes, fini, paragraphe } = m16;
-const { analyserLivre } = m4;
-const { distribuer } = m7;
-const { Lecteur } = m22;
+const { afficherLivres } = m23;
+const { ouvrirParcours } = m24;
+const { ouvrirIA } = m25;
+const { ouvrirSauvegarde } = m27;
+const { travail, arreter: arreterIA } = m15;
+const { cleTitre, chargerPosition, garder, minutes, fini, paragraphe } = m22;
+const { langueDe, decoder, NOMS_LANGUES } = m12;
+const { analyserLivre } = m7;
+const { distribuer } = m10;
+const { Lecteur } = m28;
 
 const LIRE = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
 let livre = null, spans = [];
@@ -1861,44 +2601,64 @@ const sauvegarder = () => ouvrirSauvegarde(() => { if (!$('#bibliotheque').hidde
 async function ajouter(donnees, id = 'livre-' + Date.now()) {
   // Déjà connu ? On retrouve sa progression, ses marque-pages et ses voix.
   const connu = (await livres()).find(b => cleTitre(b) === cleTitre(donnees));
-  if (connu && !connu.archive) { ouvrir(connu); return 'connu'; }
-  const { segments, personnages } = analyserLivre(donnees.chapitres);
-  const b = { id, analyse: 2, titre: donnees.titre, auteur: donnees.auteur, langue: donnees.langue, couverture: donnees.couverture, vu: Date.now(),
+  const garderPages = async cle => { if (donnees.pdf) try { await garderAudio('pdf-' + cle, 'pdf-' + cle, donnees.pdf); } catch { dire('Pas assez de place pour garder les pages d’origine, mais la lecture fonctionne.', 7000); } };
+  if (connu && !connu.archive) { if (connu.pages) await garderPages(connu.id); ouvrir(connu); return 'connu'; }
+  const { langue, region } = langueDe(donnees.chapitres, donnees.langue);
+  const { segments, personnages } = analyserLivre(donnees.chapitres, langue);
+  const b = { id, analyse: 3, titre: donnees.titre, auteur: donnees.auteur, langue, region, couverture: donnees.couverture, vu: Date.now(),
     chapitres: donnees.chapitres.map(c => ({ titre: c.titre })), segments, personnages, voix: {}, position: { c: 0, i: 0 } };
   if (connu) {
     Object.assign(b, { id: connu.id, voix: connu.voix || {}, position: connu.position });
     for (const p of personnages) p.genre = connu.genres?.[p.nom] || p.genre;
   }
+  if (donnees.pdf) { b.pages = donnees.chapitres.map(c => c.pages); await garderPages(b.id); }
   await garderLivre(b); navigator.storage?.persist?.()?.catch?.(() => {}); ouvrir(b);
   return connu ? 'repris' : 'nouveau';
 }
 $('#fichier').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
-  $('#attente').hidden = false;
+  const attente = t => { $('#attente p').textContent = t; };
+  attente('Ouverture du livre et repérage des personnages…'); $('#attente').hidden = false;
   await new Promise(r => setTimeout(r, 50));
   try {
-    const o = await f.arrayBuffer(), zip = new Uint8Array(o, 0, Math.min(2, o.byteLength));
-    const d = zip[0] === 80 && zip[1] === 75 ? await lireEpub(o) : lireTexte(new TextDecoder().decode(o), f.name);
+    const o = await f.arrayBuffer(), zip = new Uint8Array(o, 0, Math.min(1024, o.byteLength)), pdf = new TextDecoder('latin1').decode(zip).includes('%PDF-');
+    const d = pdf ? await lirePdf(o, f.name, (n, t) => attente(`Lecture du PDF : page ${n} sur ${t}…`)) : zip[0] === 80 && zip[1] === 75 ? await lireEpub(o) : lireTexte(decoder(o), f.name);
     const issue = await ajouter(d);
     if (issue !== 'nouveau') dire(issue === 'repris' ? 'Content de te revoir : tu reprends là où tu en étais.' : 'Ce livre est déjà dans ta bibliothèque.');
     const n = livre.personnages.length;
-    if (issue === 'nouveau') dire(n ? `${n} personnage${n > 1 ? 's' : ''} repéré${n > 1 ? 's' : ''}. Touche Lecture pour écouter.` : 'Aucun dialogue repéré : le narrateur lira tout.');
+    if (issue === 'nouveau') dire(`Livre en ${(NOMS_LANGUES[livre.langue] || 'langue ' + livre.langue).toLowerCase()}. ` + (n ? `${n} personnage${n > 1 ? 's' : ''} repéré${n > 1 ? 's' : ''}. Touche Lecture pour écouter.` : 'Aucun dialogue repéré : le narrateur lira tout.'));
   } catch (x) { console.error(x); dire(x.name === 'QuotaExceededError' ? 'Plus assez de place sur l’appareil.' : x.message, 9000); }
   $('#attente').hidden = true;
 });
-$('#essai').addEventListener('click', () => ajouter({ ...lireTexte(DEMO, 'Le phare'), auteur: 'Histoire d’essai' }, 'demo').catch(x => dire(x.message)));
+$('#essai').addEventListener('click', () => feuille('Histoire courte', [['demo', 'Français', DEMO, 'Le phare'], ['demo-en', 'Anglais', DEMO_EN, 'The Lighthouse'], ['demo-ru', 'Russe', DEMO_RU, 'Маяк']].map(([id, nom, texte, titre]) =>
+  el('button', { className: 'choix', onclick: () => { fermer(); ajouter({ ...lireTexte(texte, titre), auteur: 'Histoire d’essai' }, id).catch(x => dire(x.message)); } }, nom, el('span', { className: 'doux', style: 'margin-left:auto' }, titre)))));
 
-// Un livre ajouté avec une ancienne version est relu avec la nouvelle analyse (ton et personnages)
+// Relit le texte d'un livre avec les règles de sa langue, en gardant la position et les marque-pages
+const textes = b => b.segments.map((segs, c) => { const paras = []; for (const s of segs) paras[s.p] = (paras[s.p] || '') + s.t; return { titre: b.chapitres[c].titre, paras: Array.from(paras, x => x || '') }; });
+function reanalyser(b, chapitres) {
+  const avant = b.segments, { segments, personnages } = analyserLivre(chapitres, b.langue);
+  const suivre = ({ c, i }) => { const p = avant[c]?.[i]?.p; return Math.max(0, p === undefined ? 0 : segments[c].findIndex(s => s.p === p)); };
+  for (const p of personnages) { const x = b.personnages.find(x => x.nom === p.nom && x.main); if (x) Object.assign(p, { genre: x.genre, main: true }); }
+  b.position = { ...b.position, i: suivre(b.position), signets: (b.position.signets || []).map(s => ({ ...s, i: suivre(s) })) };
+  Object.assign(b, { segments, personnages, voix: {}, ia: {} });
+  garder(b); effacerAudio(b.id).then(() => garderLivre(b)).catch(() => {});
+}
+// Livres ajoutés avec une ancienne version : ceux en anglais ou en russe profitent des nouvelles règles
 function mettreAJour(b) {
-  if (b.analyse === 2) return;
-  const chapitres = b.segments.map((segs, c) => { const paras = []; for (const s of segs) paras[s.p] = (paras[s.p] || '') + s.t; return { titre: b.chapitres[c].titre, paras: Array.from(paras, x => x || '') }; });
-  const ici = b.segments[b.position.c]?.[b.position.i], { segments, personnages } = analyserLivre(chapitres);
-  for (const p of personnages) p.genre = b.personnages.find(x => x.nom === p.nom)?.genre || p.genre;
-  b.position = { ...b.position, i: Math.max(0, ici ? segments[b.position.c].findIndex(s => s.p === ici.p) : 0) };
-  Object.assign(b, { segments, personnages, analyse: 2 });
-  effacerAudio(b.id).then(() => garderLivre(b)).catch(() => {});
-  dire('Livre relu : Conteur repère maintenant le ton des répliques.');
+  if (b.analyse >= 3) return;
+  const chapitres = textes(b), { langue, region } = langueDe(chapitres, b.langue), ancienne = b.analyse !== 2, autre = langue !== b.langue;
+  Object.assign(b, { langue, region, analyse: 3 });
+  const nouvelles = /^(?:en|ru)$/.test(langue);
+  if (ancienne || (nouvelles && !Object.keys(b.ia || {}).length)) { reanalyser(b, chapitres); dire(nouvelles ? `Livre relu avec les règles ${langue === 'en' ? 'de l’anglais' : 'du russe'}.` : 'Livre relu.'); }
+  else { if (nouvelles || autre) b.voix = {}; garderLivre(b).catch(() => {}); }
+}
+async function changerLangue(langue, region) {
+  const b = livre, memes = langue === b.langue;
+  arreterIA(b.id); lecteur.arreter();
+  Object.assign(b, { langue, region });
+  if (memes) { b.voix = {}; await garderLivre(b); } else { reanalyser(b, textes(b)); lecteur.ouvrir(b); }
+  await distribuer(b); afficherChapitre();
 }
 
 // --- Lecture ---
@@ -1936,6 +2696,7 @@ function montrer(defiler) {
   const c = $('#curseur'); c.max = lecteur.segs.length - 1; c.value = lecteur.i;
   const signes = lecteur.segs.slice(lecteur.i).reduce((n, s) => n + s.t.length, 0), min = minutes(signes);
   $('#reste').textContent = min < 1 ? 'Moins d’une minute avant la fin du chapitre' : `Environ ${min} min avant la fin du chapitre`;
+  const page = pageDe(livre, lecteur.chapitre, lecteur.i); $('#voir-page').hidden = !page; $('#voir-page').textContent = `Voir la page ${page}`;
   montrerSignet();
   const r = x.getBoundingClientRect();
   if (defiler && !document.hidden && (r.top < 90 || r.bottom > innerHeight - 230)) window.scrollBy({ top: r.top - innerHeight * .3, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -1948,7 +2709,7 @@ $('#precedent').addEventListener('click', () => lecteur.sauter(-1));
 $('#suivant').addEventListener('click', () => lecteur.sauter(1));
 $('#retour').addEventListener('click', () => { lecteur.arreter(); masquerRetour(); $('#lecture').hidden = true; $('#bibliotheque').hidden = false; scrollTo(0, 0); accueil(); });
 $('#qui-parle').addEventListener('click', () => corriger(livre, lecteur, apres));
-$('#ouvrir-voix').addEventListener('click', () => ouvrirVoix(livre, lecteur, apres, reglagesOuverts, analyser));
+$('#ouvrir-voix').addEventListener('click', () => ouvrirVoix(livre, lecteur, apres, reglagesOuverts, analyser, changerLangue));
 
 const analyser = () => { const b = livre; ouvrirIA(b, lecteur, c => { if (livre === b && c === lecteur.chapitre) apres(); }); };
 
@@ -1968,6 +2729,7 @@ $('#revenir').addEventListener('click', () => { const a = avantSaut; masquerReto
 const parcourir = () => ouvrirParcours(livre, lecteur, Object.assign((c, i) => aller(c, i), { signets: montrerSignet }));
 $('#titre-chapitre').addEventListener('click', parcourir);
 $('#parcourir').addEventListener('click', parcourir);
+$('#voir-page').addEventListener('click', () => ouvrirPage(livre, lecteur, aller));
 
 const signetIci = () => livre.position.signets.find(s => s.c === lecteur.chapitre && s.i === lecteur.i);
 function montrerSignet() { const oui = !!signetIci(); $('#signet').setAttribute('aria-pressed', String(oui)); }
