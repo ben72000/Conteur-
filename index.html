@@ -135,6 +135,11 @@ dialog #message { bottom: calc(20px + env(safe-area-inset-bottom)); }
 
 .resume { font: 19px/1.6 var(--texte); margin: 14px 0 4px; } .resume p { margin: 0 0 .85em; } .resume .actif { background: var(--actif); border-radius: 3px; }
 .contenu > div > .resume + .principal { margin-top: 8px; }
+
+.contenu h3 { font: 600 17px/1.3 var(--texte); margin: 0 0 4px; color: var(--doux); }
+.fiche { border-bottom: 1px solid var(--trait); scroll-margin-top: 72px; } .fiche summary { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 0; cursor: pointer; list-style: none; } .fiche summary::-webkit-details-marker { display: none; }
+.fiche summary::after { content: ''; flex: none; width: 9px; height: 9px; margin: 0 6px; border: solid var(--doux); border-width: 0 2px 2px 0; transform: rotate(45deg); } .fiche[open] summary::after { transform: rotate(-135deg); }
+.fiche summary strong { font: 600 19px/1.25 var(--texte); } .fiche .corps { padding: 0 0 16px 24px; } .fiche .corps p { margin: 0 0 10px; } .fiche ul { margin: 0 0 10px; padding: 0; list-style: none; } .fiche li { padding: 2px 0; } .fiche li .lien { padding: 0; min-height: 36px; font-weight: 600; } .fiche .secondaire { width: 100%; }
 </style>
 </head>
 <body>
@@ -1235,7 +1240,7 @@ const { el, feuille, dire } = m1;
 const { reglages, garderReglages } = m2;
 const { moteurs, moteur } = m10;
 
-const VERSION = '1.9';
+const VERSION = '1.10';
 function ouvrirReglages(change, sauvegarder) {
   const zone = el('div');
   const champ = (nom, cle, type, aide) => el('label', { className: 'champ' }, el('span', {}, nom),
@@ -1585,10 +1590,10 @@ const { relus } = m15;
 const { NARRATEUR, distribuer, moteur } = m10;
 
 const PLEIN = 'Ce choix marche pour maintenant, mais l’iPhone n’a pas pu l’enregistrer. Libère de la place : accueil, Options d’un livre terminé, Libérer la place.';
-async function ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue, traduire, resumer) {
+async function ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue, traduire, resumer, presenter) {
   lecteur.arreter();
   // La feuille s'ouvre tout de suite ; les voix arrivent ensuite
-  const f = document.querySelector('#feuille'), moi = ouvrirVoix.tour = (ouvrirVoix.tour || 0) + 1, recommencer = () => ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue, traduire, resumer);
+  const f = document.querySelector('#feuille'), moi = ouvrirVoix.tour = (ouvrirVoix.tour || 0) + 1, recommencer = () => ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue, traduire, resumer, presenter);
   const acces = () => el('button', { className: 'choix', onclick: reglages }, 'Type de voix : ' + moteur().nom, el('span', { className: 'lien', style: 'margin-left:auto' }, 'Changer'));
   feuille('Voix', [acces(), el('p', { role: 'status' }, 'Chargement des voix…')]);
   let voix;
@@ -1618,7 +1623,7 @@ async function ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue, t
         el('select', { 'aria-label': `Hauteur de ${affiche}`, disabled: !!voix.find(v => v.id === d[nom].voix)?.acteur, onchange: e => { d[nom].ton = +e.target.value; d[nom].main = true; garder(); } },
           ...TONS.map(([t, n]) => el('option', { value: t, selected: t === d[nom].ton }, n)))),
       genre && el('button', { className: 'lien', onclick: async () => {
-        const p = livre.personnages.find(p => p.nom === nom); p.genre = p.genre === 'f' ? 'm' : 'f'; p.main = true; delete d[nom]; await distribuer(livre); change(); ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue, traduire, resumer);
+        const p = livre.personnages.find(p => p.nom === nom); p.genre = p.genre === 'f' ? 'm' : 'f'; p.main = true; delete d[nom]; await distribuer(livre); change(); ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue, traduire, resumer, presenter);
       } }, genre === 'f' ? 'C’est un homme' : 'C’est une femme'));
   };
   const hors = m.id !== 'azure' ? null : el('button', { className: 'secondaire', onclick: async e => {
@@ -1632,18 +1637,19 @@ async function ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue, t
   const actuelle = livre.langue === 'en' ? 'en-' + (livre.region || 'US') : livre.langue || 'fr';
   const choix = [['fr', 'Français'], ['en-US', 'Anglais américain'], ['en-GB', 'Anglais britannique'], ['ru', 'Russe']];
   if (!choix.some(([k]) => k === actuelle)) choix.push([actuelle, NOMS_LANGUES[actuelle] || actuelle]);
-  const langue = el('label', { className: 'champ' }, el('span', {}, 'Langue du livre'), el('select', { onchange: async e => { const [l, r = ''] = e.target.value.split('-'); await changerLangue(l, r); ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue, traduire, resumer); } },
+  const langue = el('label', { className: 'champ' }, el('span', {}, 'Langue du livre'), el('select', { onchange: async e => { const [l, r = ''] = e.target.value.split('-'); await changerLangue(l, r); ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue, traduire, resumer, presenter); } },
     ...choix.map(([k, n]) => el('option', { value: k, selected: k === actuelle }, n))));
   const reste = livre.personnages.slice(25), suite = reste.length ? el('button', { className: 'secondaire', onclick: e => e.target.replaceWith(...reste.map(p => ligne(p.nom, p.nom, p.repliques, p.genre))) }, `Afficher les ${reste.length} autres personnages`) : null;
   feuille('Voix', [livre.nonGarde && el('p', { className: 'alerte' }, PLEIN), langue, el('button', { className: 'choix', onclick: reglages }, 'Type de voix : ' + m.nom, el('span', { className: 'lien', style: 'margin-left:auto' }, 'Changer')),
     el('button', { className: 'choix', onclick: ia }, `Analyse par IA : ${relus(livre)} chapitre${relus(livre) > 1 ? 's' : ''} sur ${livre.chapitres.length}`, el('span', { className: 'lien', style: 'margin-left:auto' }, 'Ouvrir')),
     el('button', { className: 'choix', onclick: traduire }, 'Traduire ce livre', el('span', { className: 'lien', style: 'margin-left:auto' }, 'Ouvrir')),
-    el('button', { className: 'choix', onclick: resumer }, 'Résumé sans révélation', el('span', { className: 'lien', style: 'margin-left:auto' }, 'Ouvrir')), hors, ligne(NARRATEUR, 'Narrateur'), ...livre.personnages.slice(0, 25).map(p => ligne(p.nom, p.nom, p.repliques, p.genre)), suite,
-    el('button', { className: 'secondaire', onclick: async () => { await distribuer(livre, true); change(); ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue, traduire, resumer); } }, 'Redistribuer toutes les voix')]);
+    el('button', { className: 'choix', onclick: resumer }, 'Résumé sans révélation', el('span', { className: 'lien', style: 'margin-left:auto' }, 'Ouvrir')),
+    el('button', { className: 'choix', onclick: presenter }, 'Fiches des personnages', el('span', { className: 'lien', style: 'margin-left:auto' }, 'Ouvrir')), hors, ligne(NARRATEUR, 'Narrateur'), ...livre.personnages.slice(0, 25).map(p => ligne(p.nom, p.nom, p.repliques, p.genre)), suite,
+    el('button', { className: 'secondaire', onclick: async () => { await distribuer(livre, true); change(); ouvrirVoix(livre, lecteur, change, reglages, ia, changerLangue, traduire, resumer, presenter); } }, 'Redistribuer toutes les voix')]);
 }
 
 // Corriger qui dit la phrase en cours (toute la réplique du même paragraphe suit)
-function corriger(livre, lecteur, change) {
+function corriger(livre, lecteur, change, presenter) {
   lecteur.arreter();
   const segs = lecteur.segs, i = lecteur.i, s = segs[i];
   if (!s) return;
@@ -1662,7 +1668,7 @@ function corriger(livre, lecteur, change) {
     await garderLivre(livre).catch(() => dire(PLEIN, 8000)); change();
   } }, ...[['', 'Neutre'], ...Object.entries(JEUX)].map(([v, n]) => el('option', { value: v, selected: v === (s.ton || '') }, n[0].toUpperCase() + n.slice(1))));
   const nouveau = el('input', { type: 'text', placeholder: 'Autre personnage', 'aria-label': 'Nom du nouveau personnage' });
-  feuille('Qui parle, et comment ?', [el('p', { className: 'doux' }, s.t.trim()), el('label', { className: 'champ' }, el('span', {}, 'Ton de la réplique'), ton), option(null, 'Narrateur'), ...livre.personnages.map(p => option(p.nom, p.nom)),
+  feuille('Qui parle, et comment ?', [el('p', { className: 'doux' }, s.t.trim()), el('button', { className: 'choix', onclick: () => presenter(s.qui || '') }, s.qui ? `Qui est ${s.qui} ?` : 'Qui est qui ?', el('span', { className: 'lien', style: 'margin-left:auto' }, 'Voir la fiche' + (s.qui ? '' : 's'))), el('label', { className: 'champ' }, el('span', {}, 'Ton de la réplique'), ton), option(null, 'Narrateur'), ...livre.personnages.map(p => option(p.nom, p.nom)),
     el('div', { className: 'reglage', style: 'display:flex;gap:8px;margin-top:14px' }, nouveau, el('button', { className: 'secondaire', onclick: () => nouveau.value.trim() && mettre(nouveau.value.trim()) }, 'Ajouter'))]);
 }
 
@@ -2414,9 +2420,9 @@ async function traduire(source, vers, region, service) {
 
 return { chantier, idTraduction, arreterTraduction, preparerParagraphe, integrer, traduire };
 })();
-// ===== js/analyse/resume.js =====
+// ===== js/analyse/lecture.js =====
 const m25 = (() => {
-// Résumé sans révélation : l'IA lit tout le livre par passages et prend des notes, écrit un résumé, puis le relit pour retirer ce qui dévoilerait l'intrigue.
+// L'IA lit le livre entier, passage par passage, et prend des notes : elles servent au résumé et aux fiches des personnages.
 const { livres, garderLivre, lireAudio, garderAudio } = m2;
 const { interroger } = m14;
 const { reconnaitre } = m12;
@@ -2425,9 +2431,13 @@ const { textes } = m22;
 const PASSAGE = { groq: 12000, openrouter: 40000, gemini: 150000 };
 const EN = { fr: 'français', en: 'anglais', ru: 'russe', uk: 'ukrainien', de: 'allemand', es: 'espagnol', it: 'italien', pt: 'portugais' };
 const langue = b => EN[b.langue] || `la langue du texte (${b.langue})`;
-const chantierResume = { id: null, part: 0, etape: '', suivre: () => {}, presents: () => [] };
+const titre = b => `« ${b.titre} »${b.auteur ? ' de ' + b.auteur : ''}`;
+const INCOMPLETE = 'La réponse de l’IA est incomplète. Réessaie.';
+
+// Un seul travail à la fois : { id du livre, type: 'resume' ou 'fiches' }
+const chantierLecture = { id: null, type: '', part: 0, etape: '', suivre: () => {}, presents: () => [] };
 let arret = null;
-function arreterResume(id) { if (chantierResume.id && (!id || chantierResume.id === id)) { arret?.abort(); chantierResume.id = null; } }
+function arreterLecture(id) { if (chantierLecture.id && (!id || chantierLecture.id === id)) { arret?.abort(); chantierLecture.id = null; chantierLecture.suivre(); } }
 
 const texteEntier = b => textes(b).map(c => [c.titre, ...c.paras].filter(Boolean).join('\n')).join('\n\n');
 // Coupe à une fin de paragraphe, sinon à une fin de phrase
@@ -2438,111 +2448,83 @@ function passage(t, de, max) {
 }
 const nbPassages = (total, fait, id) => Math.max(0, Math.ceil((total - fait) / PASSAGE[id]));
 
-const titre = b => `« ${b.titre} »${b.auteur ? ' de ' + b.auteur : ''}`;
-const demandeNotes = (b, texte, k) => `Tu lis en entier le livre ${titre(b)}, passage après passage, pour en préparer le résumé. Voici ${k}.
-Prends des notes précises en ${langue(b)}, 130 mots au maximum : personnages (nom, rôle, liens), lieux et époque, événements dans l'ordre, enjeux, thèmes, ambiance. Pour un ouvrage documentaire : sujet, idées, exemples.
-Signale par [SECRET] tout ce qui gâcherait la lecture : rebondissement, mort, trahison, identité cachée, coupable, issue d'une relation ou d'un conflit, fin.
+function demandeNotes(b, texte, k, persos = true) {
+  const [mots, nb, detail] = texte.length < 20000 ? [130, 12, 25] : texte.length < 60000 ? [220, 18, 40] : [500, 30, 90];
+  return `Tu lis en entier le livre ${titre(b)}, passage après passage, pour en préparer le résumé et présenter ses personnages. Voici ${k}.
+"texte" : notes précises en ${langue(b)}, ${mots} mots au maximum : lieux et époque, événements dans l'ordre, enjeux, thèmes, ambiance. Pour un ouvrage documentaire : sujet, idées, exemples.
+${persos ? `"personnages" : les ${nb} personnes les plus importantes du passage (liste vide s'il n'y en a pas). "nom" : le nom le plus complet employé dans le texte, au nominatif, sans le traduire. "autres" : ses autres noms, surnoms ou titres dans ce passage. "faits", en ${langue(b)}, ${detail} mots au maximum chacun : qui c'est, métier, liens avec les autres, caractère, ce qu'il ou elle fait ici.
+` : ''}Écris [SECRET] juste avant tout ce qui gâcherait la lecture : rebondissement, mort, trahison, identité cachée, coupable, issue d'une relation ou d'un conflit, fin.
 N'utilise que ce texte, pas ce que tu sais du livre par ailleurs.
-Réponds uniquement avec cet objet JSON : {"texte":"…"}
+Réponds uniquement avec cet objet JSON : ${persos ? '{"texte":"…","personnages":[{"nom":"…","autres":["…"],"faits":"…"}]}' : '{"texte":"…"}'}
 
 Texte :
 ${texte}`;
-const REGLES = `- Ne révèle jamais : rebondissement, mort, trahison, secret ou identité cachée, coupable, issue d'une relation ou d'un conflit, dénouement. Rien de ce qui est marqué [SECRET], même par allusion transparente.
-- N'annonce pas non plus qu'il y a un rebondissement ou une fin surprenante.`;
-const demandeResume = (b, matiere, notes) => `Voici ${notes ? 'les notes de lecture du livre entier' : 'le texte complet du livre'} ${titre(b)}. Écris son résumé en ${langue(b)}, comme une bonne quatrième de couverture : on doit savoir de quoi parle vraiment le livre et avoir envie de le lire, sans connaître les tenants et aboutissants de l'intrigue.
-- Entre 150 et 230 mots, en 2 à 4 paragraphes : qui sont les personnages principaux, où et quand, la situation de départ, ce qui la bouscule, ce qui est en jeu, puis les thèmes et le ton de l'ensemble du livre.
-- Sois concret et propre à ce livre : noms, lieux, conflit central. Pas de formules creuses ni de superlatifs publicitaires.
-${REGLES}
-- Pour un ouvrage documentaire : sujet, questions posées et démarche de l'auteur.
-- N'invente rien et n'utilise que ${notes ? 'ces notes' : 'ce texte'}, pas ce que tu sais du livre par ailleurs. Au présent. Pas de titre, de note ni de commentaire.
-Réponds uniquement avec cet objet JSON, les paragraphes étant séparés par \\n\\n : {"texte":"…"}
-
-${notes ? 'Notes' : 'Texte'} :
-${matiere}`;
-const demandeRelecture = (b, resume, matiere) => `Tu relis le résumé du livre ${titre(b)} avant de le montrer à quelqu'un qui ne l'a pas lu. Compare-le à ce que contient le livre.
-Retire ou reformule tout ce qui dévoile l'intrigue ou contredit le livre, et ne change rien d'autre. Garde le ${langue(b)}, les paragraphes et la longueur.
-${REGLES}
-Réponds uniquement avec cet objet JSON, les paragraphes étant séparés par \\n\\n : {"texte":"…"}
-
-Résumé à relire :
-${resume}
-
-Contenu du livre :
-${matiere}`;
-
-function lireTexteIA(brut) {
-  let t; try { t = JSON.parse(brut.slice(brut.indexOf('{'), brut.lastIndexOf('}') + 1)).texte; } catch {}
-  if (Array.isArray(t)) t = t.join('\n\n');
-  if (typeof t !== 'string' || t.trim().length < 20) throw new Error('La réponse de l’IA est incomplète. Réessaie.');
-  return t.replace(/\\n/g, '\n').replace(/\s*\[SECRET\]\s*/g, ' ').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n\n').trim();
 }
-const bonneLangue = (b, t) => { const l = reconnaitre(t); return !l || !EN[b.langue] || l === b.langue; };
-async function demander(b, texte, signal, id, chaleur, verifier) {
+function lireObjet(brut) {
+  try { const o = JSON.parse(brut.slice(brut.indexOf('{'), brut.lastIndexOf('}') + 1)); if (o && typeof o === 'object') return o; } catch {}
+  throw new Error(INCOMPLETE);
+}
+const mot = x => typeof x === 'string' ? x.replace(/\s+/g, ' ').trim() : '';
+function lireNotes(brut) {
+  const o = lireObjet(brut), texte = Array.isArray(o.texte) ? o.texte.join('\n') : o.texte;
+  if (!mot(texte)) throw new Error(INCOMPLETE);
+  return { texte: texte.trim(), personnages: (Array.isArray(o.personnages) ? o.personnages : []).map(p => ({ nom: mot(p?.nom).slice(0, 60), autres: (Array.isArray(p?.autres) ? p.autres : []).map(mot).filter(x => x && x.length < 50), faits: mot(p?.faits) })).filter(p => p.nom) };
+}
+const verifierLangue = (b, t) => { const l = reconnaitre(t); if (l && EN[b.langue] && l !== b.langue) throw new Error('La réponse de l’IA n’est pas dans la langue du livre. Réessaie.'); };
+// lire() transforme la réponse, ou la refuse : dans ce cas on redemande, deux fois au plus
+async function demander(texte, signal, id, lire, chaleur = .1, max = 2600) {
   for (let essai = 0; ; essai++) {
-    try {
-      const brut = await interroger(texte, signal, 2200, id, chaleur);
-      if (!verifier) return JSON.parse(brut.slice(brut.indexOf('{'), brut.lastIndexOf('}') + 1)).texte?.trim?.() || lireTexteIA(brut);
-      const t = lireTexteIA(brut);
-      if (!bonneLangue(b, t)) throw new Error('La réponse de l’IA n’est pas dans la langue du livre. Réessaie.');
-      return t;
-    } catch (e) { if (essai < 2 && (e instanceof SyntaxError || /réponse/.test(e.message)) && !/répond /.test(e.message)) continue; throw e instanceof SyntaxError ? new Error('La réponse de l’IA est incomplète. Réessaie.') : e; }
+    try { return lire(await interroger(texte, signal, max, id, chaleur)); }
+    catch (e) { if (signal?.aborted || essai >= 2 || !/^La réponse/.test(e.message)) throw e; }
   }
 }
 
 const cle = id => 'resume-' + id;
-async function notesDe(b, total) {
+async function notesDe(b, total, persos) {
   const x = (await lireAudio(cle(b.id)).catch(() => null))?.son;
-  return x && x.total === total && x.langue === b.langue ? x : { total, langue: b.langue, jusqua: 0, notes: [] };
+  // Les notes d'une ancienne version (simple texte) suffisent au résumé, pas aux fiches
+  const bon = x && x.total === total && x.langue === b.langue && !(persos && x.notes.some(n => typeof n === 'string'));
+  return bon ? x : { total, langue: b.langue, jusqua: 0, notes: [] };
 }
-async function resumer(b, id) {
-  arreterResume();
-  const moi = arret = new AbortController(), { signal } = moi, t = texteEntier(b), max = PASSAGE[id];
-  const dire = (etape, part) => { if (arret === moi && !signal.aborted) { Object.assign(chantierResume, { id: b.id, etape, part }); chantierResume.suivre(); } };
-  dire('Préparation…', 0);
+const garderNotes = (b, n) => garderAudio(cle(b.id), cle(b.id), n).catch(() => {});
+// Lit ce qui n'a pas encore été lu. On retient l'endroit atteint : la lecture reprend là, même avec un autre service.
+async function lireLivre(b, t, id, signal, dire, persos) {
+  const n = await notesDe(b, t.length, persos);
+  while (n.jusqua < t.length) {
+    dire('Lecture du livre', n.jusqua / t.length);
+    const a = passage(t, n.jusqua, PASSAGE[id]), ou = !n.jusqua ? a >= t.length ? 'le texte complet' : 'le début' : a >= t.length ? 'la fin' : `la suite (environ ${Math.round(n.jusqua / t.length * 100)} % du livre)`;
+    n.notes.push(await demander(demandeNotes(b, t.slice(n.jusqua, a), ou), signal, id, lireNotes)); n.jusqua = a;
+    if (signal.aborted) throw new DOMException('', 'AbortError');
+    await garderNotes(b, n);
+  }
+  return n;
+}
+
+// Enveloppe commune : pause, écran allumé, enregistrement du résultat dans le livre
+async function travailler(b, type, faire) {
+  arreterLecture();
+  const moi = arret = new AbortController(), { signal } = moi;
+  const dire = (etape, part) => { if (arret === moi && !signal.aborted) { Object.assign(chantierLecture, { id: b.id, type, etape, part }); chantierLecture.suivre(); } };
+  dire('Préparation', 0);
   let verrou; try { verrou = await navigator.wakeLock?.request('screen'); } catch {}
   try {
-    let matiere = t, notes = false;
-    if (t.length > max) {
-      // On retient l'endroit atteint : la lecture reprend là, même avec un autre service
-      const n = await notesDe(b, t.length); notes = true;
-      while (n.jusqua < t.length) {
-        dire('Lecture du livre', n.jusqua / t.length * .92);
-        const a = passage(t, n.jusqua, max), ou = n.jusqua === 0 ? 'le début' : a >= t.length ? 'la fin' : `la suite (environ ${Math.round(n.jusqua / t.length * 100)} % du livre)`;
-        n.notes.push(await demander(b, demandeNotes(b, t.slice(n.jusqua, a), ou), signal, id, .1)); n.jusqua = a;
-        if (signal.aborted) throw new DOMException('', 'AbortError');
-        await garderAudio(cle(b.id), cle(b.id), n).catch(() => {});
-      }
-      // Très long livre : on resserre les notes jusqu'à ce qu'elles tiennent en une demande
-      let l = n.notes;
-      for (let tour = 0; l.join('\n\n').length > max && tour < 4; tour++) {
-        dire('Mise au clair des notes', .93);
-        const paquets = []; for (const x of l) { const d = paquets.at(-1); if (d && d.length + x.length < max * .8) paquets[paquets.length - 1] += '\n\n' + x; else paquets.push(x); }
-        const s = []; for (const [k, p] of paquets.entries()) s.push(await demander(b, demandeNotes(b, p, `des notes déjà prises, à condenser (partie ${k + 1} sur ${paquets.length})`), signal, id, .1));
-        l = s;
-      }
-      matiere = l.map((x, k) => `(${k + 1}/${l.length}) ${x}`).join('\n\n');
-    }
-    dire('Écriture du résumé', .95);
-    const jet = await demander(b, demandeResume(b, matiere, notes), signal, id, .6, true);
-    dire('Relecture, pour ne rien dévoiler', .98);
-    const texte = await demander(b, demandeRelecture(b, jet, matiere), signal, id, .1, true);
-    if (signal.aborted) throw new DOMException('', 'AbortError');
-    const resume = { texte, langue: b.langue, date: Date.now() };
+    const resultat = { ...await faire(signal, dire), langue: b.langue, date: Date.now() };
+    if (signal.aborted) return null;
     // Le livre a pu changer pendant ce temps (analyse, voix) : on complète la version enregistrée et celles ouvertes
-    for (const x of [b, ...chantierResume.presents(b.id)]) x.resume = resume;
+    for (const x of [b, ...chantierLecture.presents(b.id)]) x[type] = resultat;
     const garde = (await livres()).find(x => x.id === b.id);
-    if (garde) await garderLivre({ ...garde, resume });
-    return resume;
+    if (garde) await garderLivre({ ...garde, [type]: resultat });
+    return resultat;
   } catch (e) {
     if (signal.aborted) return null;
-    throw new Error((e?.message || 'Le résumé s’est arrêté. Réessaie.').replace('les chapitres terminés sont gardés', 'ce qui est déjà lu est gardé'));
+    throw new Error((e?.message || 'Le travail s’est arrêté. Réessaie.').replace('les chapitres terminés sont gardés', 'ce qui est déjà lu est gardé'));
   } finally {
     verrou?.release?.().catch?.(() => {});
-    if (arret === moi) { chantierResume.id = null; chantierResume.suivre(); }
+    if (arret === moi) { chantierLecture.id = null; chantierLecture.suivre(); }
   }
 }
 
-return { PASSAGE, chantierResume, arreterResume, texteEntier, passage, nbPassages, demandeNotes, demandeResume, demandeRelecture, lireTexteIA, notesDe, resumer };
+return { PASSAGE, langue, titre, INCOMPLETE, chantierLecture, arreterLecture, texteEntier, passage, nbPassages, demandeNotes, lireObjet, lireNotes, verifierLangue, demander, notesDe, garderNotes, lireLivre, travailler };
 })();
 // ===== js/livre/ecrire.js =====
 const m26 = (() => {
@@ -2633,7 +2615,7 @@ async function restaurer(s) {
     const position = fusionner(deja, b), memeTexte = deja.segments && b.segments && deja.segments.length === b.segments.length && deja.segments.every((t, c) => t.length === b.segments[c].length);
     const reprendre = b.segments && (!deja.segments || (b.trad?.fait || 0) > (deja.trad?.fait || 0) || (memeTexte && Object.keys(b.ia || {}).length > Object.keys(deja.ia || {}).length));
     const garde = reprendre ? { ...b, id: deja.id } : deja;
-    garde.position = position; garde.resume ||= deja.resume || b.resume; await garderLivre(garde); garder(garde); fusionnes++;
+    garde.position = position; garde.resume ||= deja.resume || b.resume; garde.fiches ||= deja.fiches || b.fiches; await garderLivre(garde); garder(garde); fusionnes++;
   }
   for (const k of PREFERENCES) if (!presents.length && s.reglages?.[k] !== undefined) reglages[k] = s.reglages[k];
   garderReglages();
@@ -2648,7 +2630,7 @@ const m28 = (() => {
 const { $, el, feuille, fermer } = m1;
 const { NOMS_LANGUES, langueDe } = m12;
 const { arreterTraduction, chantier } = m24;
-const { arreterResume } = m25;
+const { arreterLecture } = m25;
 const { ecrireEpub } = m26;
 const { partager } = m27;
 const { dire } = m1;
@@ -2676,13 +2658,13 @@ const etat = b => {
 // Langue d'un livre ; un livre ajouté avec une ancienne version n'a pas encore été vérifié
 const langue = b => { if (b.analyse >= 3 || !b.segments) return b.langue || 'fr'; try { return langueDe(textes({ ...b, segments: b.segments.slice(0, 8) }), b.langue).langue; } catch { return b.langue || 'fr'; } };
 const ORDRE = ['fr', 'en', 'ru', 'uk'], nomLangue = l => NOMS_LANGUES[l] || 'Autre langue (' + l + ')';
-async function afficherLivres({ ouvrir, ecouter, choisirFichier, sauvegarder, traduire, resumer }) {
+async function afficherLivres({ ouvrir, ecouter, choisirFichier, sauvegarder, traduire, resumer, presenter }) {
   const l = await livres();
   for (const b of l) chargerPosition(b);
   const vu = b => b.position.vu || b.vu || 0;
   l.sort((a, b) => vu(b) - vu(a));
-  const refaire = () => afficherLivres({ ouvrir, ecouter, choisirFichier, sauvegarder, traduire, resumer });
-  const options = b => el('button', { className: 'lien', 'aria-label': `Options pour ${b.titre}`, onclick: () => menu(b, refaire, traduire, resumer) }, 'Options');
+  const refaire = () => afficherLivres({ ouvrir, ecouter, choisirFichier, sauvegarder, traduire, resumer, presenter });
+  const options = b => el('button', { className: 'lien', 'aria-label': `Options pour ${b.titre}`, onclick: () => menu(b, refaire, traduire, resumer, presenter) }, 'Options');
   const ligne = b => el('div', { className: 'livre' + (b.archive ? ' archive' : '') },
     el('button', { className: 'ouvrir', onclick: () => b.archive ? feuille('Reprendre ce livre', [el('p', {}, `Ajoute à nouveau le fichier de « ${b.titre} » : Conteur le reconnaîtra et reprendra au chapitre ${b.position.c + 1}.`),
       el('button', { className: 'principal', onclick: () => { fermer(); choisirFichier(); } }, 'Choisir le fichier')]) : ouvrir(b) },
@@ -2712,8 +2694,8 @@ async function afficherLivres({ ouvrir, ecouter, choisirFichier, sauvegarder, tr
   $('#essai').hidden = ['demo', 'demo-en', 'demo-ru'].every(id => l.some(b => b.id === id));
 }
 
-function menu(b, refaire, traduire, resumer) {
-  const agir = f => async () => { arreter(b.id); arreterTraduction(b.id); arreterResume(b.id); await f(); fermer(); refaire(); };
+function menu(b, refaire, traduire, resumer, presenter) {
+  const agir = f => async () => { arreter(b.id); arreterTraduction(b.id); arreterLecture(b.id); await f(); fermer(); refaire(); };
   const enEpub = async e => {
     const x = e.currentTarget; x.disabled = true;
     try { await partager(new File([await ecrireEpub(b)], b.titre.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/ +/g, ' ').trim().slice(0, 80) + '.epub', { type: 'application/epub+zip' })); } catch (e) { if (e.name !== 'AbortError') dire('Le fichier n’a pas pu être créé.'); }
@@ -2722,13 +2704,14 @@ function menu(b, refaire, traduire, resumer) {
   const ligne = (titre, aide, f) => el('button', { className: 'choix colonne', onclick: f }, el('strong', {}, titre), el('span', { className: 'doux' }, aide));
   feuille(b.titre, [
     (!b.archive || b.resume) && ligne('Résumé', 'De quoi parle le livre, sans dévoiler l’intrigue.', () => resumer(b)),
+    (!b.archive || b.fiches) && ligne('Personnages', 'Qui est qui, et son rôle dans l’histoire.', () => presenter(b)),
     !b.archive && ligne('Traduire', 'Crée un nouveau livre dans une autre langue.', () => traduire(b)),
     b.trad && ligne('Enregistrer en ePub', 'Pour garder la traduction dans Fichiers ou la lire dans une autre application.', enEpub),
     !b.archive && ligne('Effacer seulement le son', 'Libère de la place sans toucher au livre. Le son Azure sera recréé à l’écoute.', agir(() => effacerAudio(b.id))),
     !b.archive && !b.trad && el('button', { className: 'choix colonne', onclick: agir(async () => {
       const archive = { part: avancement(b), lus: chapitresLus(b) };
       await effacerAudio(b.id); await effacerAudio('pdf-' + b.id);
-      await garderLivre({ id: b.id, titre: b.titre, auteur: b.auteur, langue: b.langue, region: b.region, couverture: b.couverture, vu: b.vu, analyse: b.analyse, chapitres: b.chapitres, voix: b.voix, genres: Object.fromEntries(b.personnages.map(p => [p.nom, p.genre])), position: b.position, resume: b.resume, archive });
+      await garderLivre({ id: b.id, titre: b.titre, auteur: b.auteur, langue: b.langue, region: b.region, couverture: b.couverture, vu: b.vu, analyse: b.analyse, chapitres: b.chapitres, voix: b.voix, genres: Object.fromEntries(b.personnages.map(p => [p.nom, p.genre])), position: b.position, resume: b.resume, fiches: b.fiches, archive });
     }) }, el('strong', {}, 'Libérer la place'), el('span', { className: 'doux' }, 'Efface le texte et le son. Le titre, la progression, les marque-pages et les voix restent en mémoire.')),
     el('button', { className: 'choix colonne danger', onclick: () => feuille('Tout effacer ?', [el('p', {}, `« ${b.titre} » et sa progression seront oubliés définitivement.`),
       el('button', { className: 'secondaire danger', onclick: agir(() => effacerLivre(b.id)) }, 'Tout effacer')]) }, el('strong', {}, 'Tout effacer'), el('span', { className: 'doux' }, 'Oublie aussi le titre et la progression.'))]);
@@ -2993,25 +2976,115 @@ async function ouvrirTraduction(livre, ouvrir) {
 
 return { ouvrirTraduction };
 })();
-// ===== js/ui/resume.js =====
+// ===== js/analyse/resume.js =====
 const m33 = (() => {
-// Feuille « Résumé »
-const { $, el, feuille, dire } = m1;
+// Résumé sans révélation : écrit d'après tout le livre, puis relu pour retirer ce qui dévoilerait l'intrigue.
+const { PASSAGE, INCOMPLETE, langue, titre, texteEntier, lireLivre, demander, demandeNotes, lireNotes, lireObjet, verifierLangue, travailler } = m25;
+
+const REGLES = `- Ne révèle jamais : rebondissement, mort, trahison, secret ou identité cachée, coupable, issue d'une relation ou d'un conflit, dénouement. Rien de ce qui est marqué [SECRET], même par allusion transparente.
+- N'annonce pas non plus qu'il y a un rebondissement ou une fin surprenante.`;
+const demandeResume = (b, matiere, notes) => `Voici ${notes ? 'les notes de lecture du livre entier' : 'le texte complet du livre'} ${titre(b)}. Écris son résumé en ${langue(b)}, comme une bonne quatrième de couverture : on doit savoir de quoi parle vraiment le livre et avoir envie de le lire, sans connaître les tenants et aboutissants de l'intrigue.
+- Entre 150 et 230 mots, en 2 à 4 paragraphes : qui sont les personnages principaux, où et quand, la situation de départ, ce qui la bouscule, ce qui est en jeu, puis les thèmes et le ton de l'ensemble du livre.
+- Sois concret et propre à ce livre : noms, lieux, conflit central. Pas de formules creuses ni de superlatifs publicitaires.
+${REGLES}
+- Pour un ouvrage documentaire : sujet, questions posées et démarche de l'auteur.
+- N'invente rien et n'utilise que ${notes ? 'ces notes' : 'ce texte'}, pas ce que tu sais du livre par ailleurs. Au présent. Pas de titre, de note ni de commentaire.
+Réponds uniquement avec cet objet JSON, les paragraphes étant séparés par \\n\\n : {"texte":"…"}
+
+${notes ? 'Notes' : 'Texte'} :
+${matiere}`;
+const demandeRelecture = (b, resume, matiere) => `Tu relis le résumé du livre ${titre(b)} avant de le montrer à quelqu'un qui ne l'a pas lu. Compare-le à ce que contient le livre.
+Retire ou reformule tout ce qui dévoile l'intrigue ou contredit le livre, et ne change rien d'autre. Garde le ${langue(b)}, les paragraphes et la longueur.
+${REGLES}
+Réponds uniquement avec cet objet JSON, les paragraphes étant séparés par \\n\\n : {"texte":"…"}
+
+Résumé à relire :
+${resume}
+
+Contenu du livre :
+${matiere}`;
+
+function lireTexteIA(brut) {
+  let t = lireObjet(brut).texte;
+  if (Array.isArray(t)) t = t.join('\n\n');
+  if (typeof t !== 'string' || t.trim().length < 20) throw new Error(INCOMPLETE);
+  return t.replace(/\\n/g, '\n').replace(/\s*\[SECRET\]\s*/g, ' ').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n\n').trim();
+}
+
+const resumer = (b, id) => travailler(b, 'resume', async (signal, dire) => {
+  const t = texteEntier(b), max = PASSAGE[id], court = t.length <= max * 1.15, lire = x => { const r = lireTexteIA(x); verifierLangue(b, r); return r; };
+  let matiere = t;
+  if (!court) {
+    let l = (await lireLivre(b, t, id, signal, (e, p) => dire(e, p * .92))).notes.map(n => n.texte || n);
+    // Très long livre : on resserre les notes jusqu'à ce qu'elles tiennent en une demande
+    for (let tour = 0; l.join('\n\n').length > max && tour < 4; tour++) {
+      dire('Mise au clair des notes', .93);
+      const paquets = []; for (const x of l) { const d = paquets.at(-1); if (d && d.length + x.length < max * .8) paquets[paquets.length - 1] += '\n\n' + x; else paquets.push(x); }
+      const s = []; for (const [k, p] of paquets.entries()) s.push((await demander(demandeNotes(b, p, `des notes déjà prises, à condenser (partie ${k + 1} sur ${paquets.length})`, false), signal, id, lireNotes)).texte);
+      l = s;
+    }
+    matiere = l.map((x, k) => `(${k + 1}/${l.length}) ${x}`).join('\n\n');
+  }
+  dire('Écriture du résumé', .95);
+  const jet = await demander(demandeResume(b, matiere, !court), signal, id, lire, .6, 2200);
+  dire('Relecture, pour ne rien dévoiler', .98);
+  return { texte: await demander(demandeRelecture(b, jet, matiere), signal, id, lire, .1, 2200) };
+});
+
+return { REGLES, demandeResume, demandeRelecture, lireTexteIA, resumer };
+})();
+// ===== js/ui/lecture.js =====
+const m34 = (() => {
+// Ce que « Résumé » et « Personnages » ont en commun : choix du service, clé, progression
+const { el } = m1;
 const { reglages, garderReglages } = m2;
 const { SERVICES } = m14;
+const { duree } = m22;
+const { chantierLecture, arreterLecture, nbPassages, PASSAGE } = m25;
+
+const NOMS = { resume: 'Un résumé', fiches: 'Des fiches de personnages' };
+function enCours(livre, type) {
+  if (!chantierLecture.id) return null;
+  const c = chantierLecture;
+  return [c.id === livre.id && c.type === type ? '' : el('p', {}, `${NOMS[c.type]} ${c.id === livre.id ? 'pour ce livre' : 'pour un autre livre'} est en préparation. Attends la fin, ou mets en pause : ce qui est déjà lu est gardé.`.replace(/^(Des.*?) est en/, '$1 sont en')),
+    el('p', { role: 'status' }, c.etape + (c.etape === 'Lecture du livre' ? ` : ${Math.round(c.part * 100 / (c.type === 'fiches' ? .85 : .92))} %` : '…')),
+    el('span', { className: 'jauge' }, el('i', { style: `width:${c.part * 100}%` })),
+    el('p', { className: 'doux' }, 'Garde Conteur ouvert. Tu peux fermer ce panneau et écouter un livre pendant ce temps.'),
+    el('button', { className: 'secondaire', onclick: () => arreterLecture() }, 'Mettre en pause')];
+}
+function formulaire({ total, lu, extra, intro, bouton, afficher, lancer }) {
+  const id = SERVICES[reglages.ia] ? reglages.ia : 'groq', s = SERVICES[id], cle = reglages.clesIA?.[id] || '', n = total > PASSAGE[id] * 1.15 ? nbPassages(total, lu, id) : 0, d = n + (n || total > PASSAGE[id] * 1.15 ? extra[id] : 2);
+  return [
+    el('p', {}, intro),
+    el('div', { className: 'onglets', role: 'group', 'aria-label': 'Service d’IA' }, ...Object.entries(SERVICES).map(([k, x]) => el('button', { 'aria-pressed': String(k === id), onclick: () => { reglages.ia = k; garderReglages(); afficher(); } }, x.nom))),
+    el('label', { className: 'champ' }, el('span', {}, `Clé ${s.nom}`), el('input', { type: 'password', value: cle, autocomplete: 'off', autocapitalize: 'off', onchange: e => { (reglages.clesIA ||= {})[id] = e.target.value.trim(); garderReglages(); afficher(); } }),
+      el('p', { className: 'doux' }, 'La même clé que pour l’analyse par IA. Pour en créer une : ', el('a', { href: 'https://' + s.ou, target: '_blank', rel: 'noopener' }, s.ou), '.', id === 'gemini' ? ' ' + s.aide : '')),
+    el('p', {}, `Environ ${d} demandes à ${s.nom}, ${id === 'groq' ? `au moins ${duree(Math.max(1, Math.ceil(d * .6)))}` : 'quelques minutes'}.${id === 'openrouter' && d > 50 ? ' C’est plus que les 50 gratuites par jour : la suite se fera demain.' : ''}${lu >= total && total > PASSAGE[id] * 1.15 ? ' Le livre est déjà lu : il ne reste que l’écriture.' : ''}`),
+    el('button', { className: 'principal', disabled: !cle, onclick: () => lancer(id) }, n && lu && lu < total ? `Continuer (${Math.round(lu / total * 100)} % déjà lu)` : bouton),
+    el('p', { className: 'doux' }, 'Le texte du livre est envoyé à ce service. Si la limite du jour est atteinte, tu peux continuer plus tard ou avec un autre service : ce qui est déjà lu est gardé.')];
+}
+
+return { enCours, formulaire };
+})();
+// ===== js/ui/resume.js =====
+const m35 = (() => {
+// Feuille « Résumé »
+const { $, el, feuille, dire } = m1;
+const { reglages } = m2;
 const { phrases } = m4;
 const { locale, NOMS_LANGUES } = m12;
 const { distribuer, moteur, voixDe } = m10;
-const { duree } = m22;
-const { chantierResume, resumer, arreterResume, texteEntier, notesDe, nbPassages, PASSAGE } = m25;
+const { resumer } = m33;
+const { chantierLecture, texteEntier, notesDe } = m25;
+const { enCours, formulaire } = m34;
 
 let lecture = 0;
 const taire = () => { if (lecture) { lecture = 0; moteur().stop(); } };
 $('#feuille').addEventListener('close', taire);
 
-async function ouvrirResume(livre) {
+function ouvrirResume(livre) {
   const zone = el('div'), dispo = !livre.archive, total = dispo ? texteEntier(livre).length : 0;
-  let refaire = false, lu = dispo ? (await notesDe(livre, total)).jusqua : 0;
+  let refaire = false, lu = 0;
   const actuel = () => livre.resume?.langue === livre.langue ? livre.resume.texte : '';
   const lancer = id => {
     refaire = false;
@@ -3043,34 +3116,228 @@ async function ouvrirResume(livre) {
   };
   const afficher = () => {
     if (!zone.isConnected && zone.childElementCount) return;
-    if (chantierResume.id === livre.id) return zone.replaceChildren(
-      el('p', { role: 'status' }, chantierResume.etape + (chantierResume.etape === 'Lecture du livre' ? ` : ${Math.round(chantierResume.part / .92 * 100)} %` : '…').replace('……', '…')),
-      el('span', { className: 'jauge' }, el('i', { style: `width:${chantierResume.part * 100}%` })),
-      el('p', { className: 'doux' }, 'Garde Conteur ouvert. Tu peux fermer ce panneau et écouter un livre pendant ce temps.'),
-      el('button', { className: 'secondaire', onclick: () => { arreterResume(livre.id); } }, 'Mettre en pause'));
-    if (actuel() && !refaire) return zone.replaceChildren(...montrerTexte());
+    if (actuel() && !refaire && !(chantierLecture.id === livre.id && chantierLecture.type === 'resume')) return zone.replaceChildren(...montrerTexte());
+    const c = enCours(livre, 'resume'); if (c) return zone.replaceChildren(...c);
     if (livre.trad && livre.trad.fait < livre.trad.total) return zone.replaceChildren(el('p', {}, 'La traduction de ce livre n’est pas terminée. L’IA doit lire le livre entier pour le résumer : termine d’abord la traduction.'));
-    const id = SERVICES[reglages.ia] ? reglages.ia : 'groq', s = SERVICES[id], cle = reglages.clesIA?.[id] || '', n = total > PASSAGE[id] ? nbPassages(total, lu, id) : 0;
-    const temps = id === 'groq' ? `au moins ${duree(Math.max(1, Math.ceil((n + 2) * .6)))}` : 'quelques minutes';
-    zone.replaceChildren(
-      el('p', {}, `L’IA lit tout le livre, puis écrit un résumé en ${(NOMS_LANGUES[livre.langue] || 'langue d’origine').toLowerCase()}, comme une quatrième de couverture : l’histoire et ses enjeux, sans les rebondissements ni la fin.`),
-      el('div', { className: 'onglets', role: 'group', 'aria-label': 'Service d’IA' }, ...Object.entries(SERVICES).map(([k, x]) => el('button', { 'aria-pressed': String(k === id), onclick: () => { reglages.ia = k; garderReglages(); afficher(); } }, x.nom))),
-      el('label', { className: 'champ' }, el('span', {}, `Clé ${s.nom}`), el('input', { type: 'password', value: cle, autocomplete: 'off', autocapitalize: 'off', onchange: e => { (reglages.clesIA ||= {})[id] = e.target.value.trim(); garderReglages(); afficher(); } }),
-        el('p', { className: 'doux' }, 'La même clé que pour l’analyse par IA. Pour en créer une : ', el('a', { href: 'https://' + s.ou, target: '_blank', rel: 'noopener' }, s.ou), '.', id === 'gemini' ? ' ' + s.aide : '')),
-      el('p', {}, `${n + 2} demandes à ${s.nom}, ${temps}.${id === 'openrouter' && n + 2 > 50 ? ' C’est plus que les 50 gratuites par jour : la suite se fera demain.' : ''}`),
-      el('button', { className: 'principal', disabled: !cle, onclick: () => lancer(id) }, n && lu && lu < total ? `Continuer (${Math.round(lu / total * 100)} % déjà lu)` : refaire ? 'Écrire une autre version' : 'Résumer le livre'),
-      refaire ? el('button', { className: 'secondaire', onclick: () => { refaire = false; afficher(); } }, 'Garder le résumé actuel') : '',
-      el('p', { className: 'doux' }, 'Le texte du livre est envoyé à ce service. Si la limite du jour est atteinte, tu peux continuer plus tard ou avec un autre service : ce qui est déjà lu est gardé.'));
+    zone.replaceChildren(...formulaire({ total, lu, extra: { groq: 2, openrouter: 2, gemini: 2 }, afficher, lancer, bouton: refaire ? 'Écrire une autre version' : 'Résumer le livre',
+      intro: `L’IA lit tout le livre, puis écrit un résumé en ${(NOMS_LANGUES[livre.langue] || 'langue d’origine').toLowerCase()}, comme une quatrième de couverture : l’histoire et ses enjeux, sans les rebondissements ni la fin.` }),
+      refaire ? el('button', { className: 'secondaire', onclick: () => { refaire = false; afficher(); } }, 'Garder le résumé actuel') : '');
   };
-  chantierResume.suivre = afficher;
+  chantierLecture.suivre = afficher;
   afficher();
   feuille('Résumé', zone);
+  // Le panneau s'ouvre tout de suite ; ce qui a déjà été lu arrive ensuite
+  if (dispo) notesDe(livre, total).then(n => { if (n.jusqua && n.jusqua !== lu) { lu = n.jusqua; if (!actuel()) afficher(); } });
 }
 
 return { ouvrirResume };
 })();
+// ===== js/analyse/fiches.js =====
+const m36 = (() => {
+// Fiches des personnages : qui est qui, et son rôle, d'après tout le livre. Ce qui dévoile l'intrigue est rangé à part.
+const { PASSAGE, INCOMPLETE, langue, titre, texteEntier, lireLivre, demander, lireObjet, verifierLangue, travailler, garderNotes } = m25;
+const { REGLES } = m33;
+
+const norme = s => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '');
+const mot = x => typeof x === 'string' ? x.replace(/\s+/g, ' ').trim() : '';
+const repliquesDe = (b, noms) => { const s = new Set(noms.map(norme)); return b.personnages.filter(p => s.has(norme(p.nom))).reduce((n, p) => n + p.repliques, 0); };
+
+// Réunit ce qui a été noté sur chacun au fil des passages
+function rassembler(notes) {
+  const m = new Map();
+  notes.forEach((n, k) => { for (const p of n.personnages || []) {
+    const c = norme(p.nom); if (!c) continue;
+    const x = m.get(c) || { nom: p.nom, autres: [], faits: [] }; m.set(c, x);
+    for (const a of p.autres) if (norme(a) !== c && !x.autres.some(y => norme(y) === norme(a))) x.autres.push(a);
+    if (p.faits) x.faits.push([k, p.faits]);
+  } });
+  return [...m.values()];
+}
+function fusionner(liste, groupes) {
+  const l = [...liste];
+  for (const g of Array.isArray(groupes) ? groupes : []) {
+    if (!Array.isArray(g)) continue;
+    const idx = [...new Set(g.map(n => l.findIndex(x => x && norme(x.nom) === norme(mot(n)))).filter(i => i >= 0))];
+    if (idx.length < 2) continue;
+    const [a, ...r] = idx;
+    for (const i of r) { const x = l[i]; for (const n of [x.nom, ...x.autres]) if (norme(n) !== norme(l[a].nom) && !l[a].autres.some(y => norme(y) === norme(n))) l[a].autres.push(n); l[a].faits.push(...x.faits); l[i] = null; }
+    l[a].faits.sort((x, y) => x[0] - y[0]);
+  }
+  return l.filter(Boolean);
+}
+function choisir(b, liste, passages) {
+  const l = liste.map(p => ({ ...p, repliques: repliquesDe(b, [p.nom, ...p.autres]), vus: new Set(p.faits.map(f => f[0])).size }));
+  l.sort((x, y) => y.vus / passages + Math.min(1, y.repliques / 60) - (x.vus / passages + Math.min(1, x.repliques / 60)));
+  return l.filter((p, i) => i < 12 || p.vus > 1 || p.repliques > 2).slice(0, 30);
+}
+// Tout ne tient pas toujours : on garde des faits répartis du début à la fin
+function matiereDe(p, max) {
+  let f = p.faits.map(([k, t]) => `(${k + 1}) ${t}`);
+  while (f.length > 4 && f.join('\n').length > max) { const pas = Math.max(2, Math.floor(f.length / 4)); f = f.filter((_, i) => i === 0 || i === f.length - 1 || i % pas !== 1); }
+  return `### ${p.nom}${p.autres.length ? ` (aussi : ${p.autres.slice(0, 6).join(', ')})` : ''}\n${f.join('\n').slice(0, max * 1.2)}`;
+}
+
+const demandeGroupes = (b, l) => `Voici les noms relevés dans le livre ${titre(b)}. Certains désignent peut-être la même personne (prénom, nom complet, surnom, titre, autre graphie).
+Regroupe seulement ceux dont tu es sûr. Deux membres d'une même famille ne sont pas la même personne. Ne regroupe pas deux noms si leur identité commune est un secret révélé au cours du livre.
+Réponds uniquement avec cet objet JSON, le nom le plus courant en premier dans chaque groupe, sans répéter les noms seuls : {"groupes":[["Nom courant","autre nom"]]}
+
+${l.map(p => `- ${p.nom}${p.autres.length ? ` (aussi : ${p.autres.slice(0, 4).join(', ')})` : ''} : ${(p.faits[0]?.[1] || '').replace(/\[SECRET\].*/, '').slice(0, 90)}`).join('\n').slice(0, 9500)}`;
+const demandeFiches = (b, matiere, noms) => `Écris les fiches des personnages du livre ${titre(b)}, en ${langue(b)}, pour qu'un lecteur en cours de lecture sache vite qui est qui.
+${noms ? `Une fiche pour chacun de ces personnages, avec exactement ces noms : ${noms.join(' ; ')}.` : 'Une fiche pour chaque personnage qui compte, 15 au maximum, du plus important au moins important. "nom" : le nom employé dans le texte, au nominatif, sans le traduire. "autres" : ses autres noms ou surnoms.'}
+- "importance" : "principal", "secondaire" ou "mineur".
+- "qui" : une phrase courte qui permet de le reconnaître (métier, situation, lien principal).
+- "role" : 1 à 3 phrases sur sa place dans l'histoire : ce qu'il veut, ce qu'il apporte, à quoi il s'oppose.
+- "caractere" : quelques mots.
+- "liens" : ses liens avec d'autres personnages, 5 au maximum : [["Nom","lien"]].
+- "secret" : 1 à 3 phrases sur ce qui lui arrive ensuite et les révélations qui le concernent, ou "" s'il n'y en a pas. C'est le SEUL champ où tu peux dévoiler l'intrigue ; il est caché au lecteur.
+Pour tous les autres champs :
+${REGLES}
+N'invente rien et n'utilise que ce qui suit, pas ce que tu sais du livre par ailleurs.
+Réponds uniquement avec cet objet JSON : {"personnages":[{"nom":"…",${noms ? '' : '"autres":["…"],'}"importance":"…","qui":"…","role":"…","caractere":"…","liens":[["…","…"]],"secret":"…"}]}
+
+${noms ? 'Notes de lecture, dans l’ordre du livre' : 'Texte'} :
+${matiere}`;
+const demandeControle = (b, l) => `Voici des fiches de personnages du livre ${titre(b)}. Le champ "secret" est caché au lecteur ; les champs "qui", "role", "caractere" et "liens" sont visibles par quelqu'un qui n'a pas fini le livre.
+Cherche dans les champs visibles tout ce qui dévoile l'intrigue ou répète ce que dit un "secret", de ce personnage ou d'un autre, et réécris ces champs sans la révélation, en ${langue(b)}.
+${REGLES}
+Réponds uniquement avec cet objet JSON, avec seulement les champs à corriger : {"corrections":[{"nom":"…","role":"…"}]}. S'il n'y a rien à corriger : {"corrections":[]}
+
+${JSON.stringify(l.map(({ nom, qui, role, caractere, liens, secret }) => ({ nom, qui, role, caractere, liens, secret })))}`;
+
+const LIENS = l => (Array.isArray(l) ? l : []).filter(x => Array.isArray(x) && mot(x[0]) && mot(x[1])).slice(0, 6).map(x => [mot(x[0]), mot(x[1])]);
+function lireFiches(brut) {
+  const o = lireObjet(brut).personnages;
+  if (!Array.isArray(o)) throw new Error(INCOMPLETE);
+  return o.map(p => {
+    const f = { nom: mot(p?.nom), autres: (Array.isArray(p?.autres) ? p.autres : []).map(mot).filter(Boolean), importance: /princip/i.test(p?.importance) ? 'principal' : /mineur/i.test(p?.importance) ? 'mineur' : 'secondaire', secret: mot(p?.secret).replace(/\[SECRET\]\s*/g, '') };
+    // Un secret oublié dans un champ visible est retiré, et rangé avec les autres
+    for (const k of ['qui', 'role', 'caractere']) { const [visible, ...cache] = mot(p?.[k]).split(/\s*\[SECRET\]\s*/); f[k] = visible; if (cache.length) f.secret = [f.secret, ...cache].filter(Boolean).join(' '); }
+    f.liens = LIENS(p?.liens).filter(x => !/\[SECRET\]/.test(x.join(' ')));
+    return f;
+  }).filter(f => f.nom && (f.qui || f.role));
+}
+function corriger(fiches, corrections) {
+  for (const c of Array.isArray(corrections) ? corrections : []) {
+    const f = fiches.find(f => norme(f.nom) === norme(mot(c?.nom))); if (!f) continue;
+    for (const k of ['qui', 'role', 'caractere']) if (typeof c[k] === 'string') f[k] = mot(c[k]).replace(/\s*\[SECRET\].*/, '');
+    if (Array.isArray(c.liens)) f.liens = LIENS(c.liens);
+  }
+  return fiches;
+}
+// Premier chapitre où son nom apparaît (la fin d'un nom russe change selon sa place dans la phrase)
+function premierChapitre(b, noms) {
+  for (const n of noms) {
+    const x = b.langue === 'ru' || b.langue === 'uk' ? n.split(' ').map(m => m.length > 4 ? m.slice(0, -1) : m).join('\\p{L}* ') + '\\p{L}*' : n.replace(/[.*+?^${}()|[\]]/g, '\\$&');
+    try { const r = new RegExp('(?<!\\p{L})' + x + '(?!\\p{L})', 'u'), c = b.segments.findIndex(l => r.test(l.map(s => s.t).join(''))); if (c >= 0) return c; } catch {}
+  }
+  return -1;
+}
+const ficheDe = (b, nom) => b.fiches?.liste.find(f => [f.nom, ...f.autres].some(n => norme(n) === norme(nom)));
+
+const faireFiches = (b, id) => travailler(b, 'fiches', async (signal, dire) => {
+  const t = texteEntier(b), max = PASSAGE[id], court = t.length <= max * 1.15, lire = x => { const l = lireFiches(x); verifierLangue(b, l.map(f => f.qui + ' ' + f.role).join(' ')); return l; };
+  const controler = async l => l.length ? corriger(l, await demander(demandeControle(b, l), signal, id, x => { const c = lireObjet(x).corrections; if (!Array.isArray(c)) throw new Error(INCOMPLETE); return c; }, .1, 2000)) : l;
+  let liste = [];
+  if (court) {
+    dire('Écriture des fiches', .3);
+    liste = await demander(demandeFiches(b, t), signal, id, lire, .2, 3000);
+    dire('Relecture, pour ne rien dévoiler', .8);
+    liste = await controler(liste);
+  } else {
+    const n = await lireLivre(b, t, id, signal, (e, p) => dire(e, p * .85), true);
+    // Les fiches déjà écrites sont gardées : une pause ou une limite ne fait rien perdre
+    const f = n.fiches ||= { liste: [] };
+    if (!f.groupes) { dire('Repérage des personnages', .86); const l = rassembler(n.notes); f.groupes = l.length > 1 ? await demander(demandeGroupes(b, l), signal, id, x => { const g = lireObjet(x).groupes; if (!Array.isArray(g)) throw new Error(INCOMPLETE); return g; }) : []; await garderNotes(b, n); }
+    const tous = choisir(b, fusionner(rassembler(n.notes), f.groupes), n.notes.length), lot = id === 'groq' ? 5 : 10, place = Math.min(max, 40000) * .8;
+    for (let tour = 0; tour < 2; tour++) for (;;) {
+      const reste = tous.filter(p => !f.liste.some(x => norme(x.nom) === norme(p.nom)) && (p.essais || 0) <= tour);
+      if (!reste.length) break;
+      dire('Écriture des fiches', .87 + .12 * f.liste.length / tous.length);
+      const pris = []; let m = '';
+      for (const p of reste) { const x = matiereDe(p, place / 3); if (pris.length && (pris.length >= lot || m.length + x.length > place)) break; pris.push(p); m += x + '\n\n'; }
+      const l = (await demander(demandeFiches(b, m, pris.map(p => p.nom)), signal, id, lire, .2, 2600)).filter(x => pris.some(p => norme(p.nom) === norme(x.nom)));
+      for (const p of pris) p.essais = (p.essais || 0) + 1;
+      for (const x of l) { const p = pris.find(p => norme(p.nom) === norme(x.nom)); x.nom = p.nom; x.autres = p.autres.slice(0, 6); }
+      f.liste.push(...await controler(l));
+      if (signal.aborted) throw new DOMException('', 'AbortError');
+      await garderNotes(b, n);
+    }
+    liste = f.liste; delete n.fiches; await garderNotes(b, n);
+  }
+  const rang = { principal: 0, secondaire: 1, mineur: 2 };
+  liste = liste.map(f => ({ ...f, repliques: repliquesDe(b, [f.nom, ...f.autres]), debut: premierChapitre(b, [f.nom, ...f.autres]) }));
+  return { liste: liste.sort((x, y) => rang[x.importance] - rang[y.importance] || y.repliques - x.repliques) };
+});
+
+return { norme, rassembler, fusionner, choisir, matiereDe, demandeFiches, lireFiches, corriger, premierChapitre, ficheDe, faireFiches };
+})();
+// ===== js/ui/fiches.js =====
+const m37 = (() => {
+// Feuille « Personnages » : qui est qui
+const { el, feuille, dire, couleur, pastille } = m1;
+const { chantierLecture, texteEntier, notesDe } = m25;
+const { faireFiches, ficheDe, norme } = m36;
+const { NOMS_LANGUES } = m12;
+const { enCours, formulaire } = m34;
+
+function ouvrirFiches(livre, nom = '') {
+  const zone = el('div'), dispo = !livre.archive, total = dispo ? texteEntier(livre).length : 0;
+  let refaire = false, lu = 0;
+  const pret = () => livre.fiches?.langue === livre.langue && livre.fiches.liste;
+  const lancer = id => {
+    refaire = false;
+    faireFiches(livre, id).then(r => { if (r && !zone.isConnected) dire(`Les fiches des personnages de « ${livre.titre} » sont prêtes.`, 7000); }).catch(e => dire(e.message, 10000))
+      .finally(async () => { lu = (await notesDe(livre, total, true)).jusqua; afficher(); });
+  };
+  const ouvrirUne = n => { const f = ficheDe(livre, n), d = f && [...zone.querySelectorAll('details')].find(x => x.dataset.nom === f.nom); if (d) { d.hidden = false; d.open = true; d.scrollIntoView({ block: 'start' }); } return !!d; };
+  const fiche = f => {
+    const teinte = livre.personnages?.find(p => [f.nom, ...f.autres].some(n => norme(n) === norme(p.nom)))?.nom;
+    const infos = [f.repliques ? `${f.repliques} réplique${f.repliques > 1 ? 's' : ''}` : '', f.debut >= 0 && livre.chapitres[f.debut] ? `apparaît dès « ${livre.chapitres[f.debut].titre} »` : ''].filter(Boolean).join(', ');
+    const d = el('details', { className: 'fiche' },
+      el('summary', {}, pastille(teinte && livre.personnages ? couleur(livre, teinte) : 'var(--doux)'), el('span', { className: 'infos' }, el('strong', {}, f.nom), el('span', { className: 'doux', lang: livre.langue }, f.qui))),
+      el('div', { className: 'corps' },
+        f.role ? el('p', { lang: livre.langue }, f.role) : '',
+        f.caractere ? el('p', {}, el('b', {}, 'Caractère : '), f.caractere) : '',
+        f.liens.length ? el('ul', { 'aria-label': 'Liens' }, ...f.liens.map(([n, l]) => el('li', {}, ficheDe(livre, n) && ficheDe(livre, n) !== f ? el('button', { className: 'lien', onclick: () => ouvrirUne(n) }, n) : el('b', {}, n), ' : ' + l))) : '',
+        f.autres.length ? el('p', { className: 'doux' }, 'Aussi appelé : ' + f.autres.join(', ')) : '',
+        infos ? el('p', { className: 'doux' }, infos[0].toUpperCase() + infos.slice(1)) : '',
+        f.secret ? el('button', { className: 'secondaire', onclick: e => e.currentTarget.replaceWith(el('p', { className: 'alerte', lang: livre.langue }, f.secret)) }, 'Dévoiler ce qui lui arrive') : ''));
+    d.dataset.nom = f.nom; return d;
+  };
+  const liste = () => {
+    const l = livre.fiches.liste, groupes = [['principal', 'Personnages principaux'], ['secondaire', 'Personnages secondaires'], ['mineur', 'Autres personnages']].map(([k, t]) => [t, l.filter(f => f.importance === k).map(fiche)]).filter(([, x]) => x.length);
+    const sections = groupes.map(([t, x]) => el('section', { className: 'etagere' }, el('h3', {}, t), ...x)), vide = el('p', { hidden: true }, 'Aucun personnage de ce nom.');
+    const chercher = e => {
+      const q = norme(e.target.value); let n = 0;
+      for (const s of sections) { let k = 0; for (const d of s.querySelectorAll('details')) { const f = l.find(f => f.nom === d.dataset.nom); d.hidden = !!q && ![f.nom, ...f.autres].some(x => norme(x).includes(q)); if (!d.hidden) k++; } s.hidden = !k; n += k; }
+      vide.hidden = n > 0;
+    };
+    return [l.length ? '' : el('p', {}, 'L’IA n’a trouvé aucun personnage dans ce livre.'),
+      l.length > 6 ? el('input', { type: 'search', placeholder: 'Chercher un nom', 'aria-label': 'Chercher un personnage', oninput: chercher }) : '', ...sections, vide,
+      dispo ? el('button', { className: 'secondaire', onclick: () => { refaire = true; afficher(); } }, 'Refaire les fiches') : '',
+      el('p', { className: 'doux' }, 'Écrites par une IA après lecture du livre entier, puis relues pour ne rien dévoiler. Une erreur reste possible.')];
+  };
+  const afficher = () => {
+    if (!zone.isConnected && zone.childElementCount) return;
+    if (pret() && !refaire && !(chantierLecture.id === livre.id && chantierLecture.type === 'fiches')) return zone.replaceChildren(...liste());
+    const c = enCours(livre, 'fiches'); if (c) return zone.replaceChildren(...c);
+    if (livre.trad && livre.trad.fait < livre.trad.total) return zone.replaceChildren(el('p', {}, 'La traduction de ce livre n’est pas terminée. L’IA doit lire le livre entier pour présenter ses personnages : termine d’abord la traduction.'));
+    zone.replaceChildren(...formulaire({ total, lu, extra: { groq: 11, openrouter: 6, gemini: 6 }, afficher, lancer, bouton: refaire ? 'Refaire les fiches' : 'Créer les fiches',
+      intro: `L’IA lit tout le livre, puis présente chaque personnage en ${(NOMS_LANGUES[livre.langue] || 'langue d’origine').toLowerCase()} : qui c’est, son rôle, son caractère et ses liens avec les autres. Ce qui dévoile l’intrigue reste caché.` }),
+      refaire ? el('button', { className: 'secondaire', onclick: () => { refaire = false; afficher(); } }, 'Garder les fiches actuelles') : '');
+  };
+  chantierLecture.suivre = afficher;
+  afficher();
+  feuille('Personnages', zone);
+  // Le panneau s'ouvre tout de suite ; ce qui a déjà été lu arrive ensuite
+  if (dispo) notesDe(livre, total, true).then(n => { if (n.jusqua && n.jusqua !== lu) { lu = n.jusqua; if (!pret()) afficher(); } });
+  if (nom && pret() && !ouvrirUne(nom)) dire(`Pas de fiche pour ${nom} : l’IA ne l’a pas retenu parmi les personnages du livre.`, 6000);
+}
+
+return { ouvrirFiches };
+})();
 // ===== js/lecteur.js =====
-const m34 = (() => {
+const m38 = (() => {
 // Le lecteur : enchaîne les passages, prépare les suivants, gère l'écran verrouillé et la minuterie.
 const { reglages, garderPosition } = m2;
 const { locale } = m12;
@@ -3135,7 +3402,7 @@ class Lecteur {
 return { Lecteur };
 })();
 // ===== js/app.js =====
-const m35 = (() => {
+const m39 = (() => {
 const { $, el, dire, feuille, fermer, couleur, pastille } = m1;
 const { ouvrirReglages } = m11;
 const { ouvrirVoix, corriger } = m16;
@@ -3151,14 +3418,15 @@ const { ouvrirIA } = m30;
 const { ouvrirSauvegarde } = m31;
 const { travail, arreter: arreterIA } = m15;
 const { ouvrirTraduction } = m32;
-const { ouvrirResume } = m33;
-const { chantierResume } = m25;
+const { ouvrirResume } = m35;
+const { ouvrirFiches } = m37;
+const { chantierLecture } = m25;
 const { chantier } = m24;
 const { cleTitre, chargerPosition, garder, minutes, fini, paragraphe, textes } = m22;
 const { langueDe, decoder, NOMS_LANGUES } = m12;
 const { analyserLivre } = m7;
 const { distribuer } = m10;
-const { Lecteur } = m34;
+const { Lecteur } = m38;
 
 const LIRE = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
 let livre = null, spans = [];
@@ -3177,8 +3445,8 @@ async function veille() {
 }
 
 // --- Bibliothèque ---
-const accueil = () => afficherLivres({ ouvrir, ecouter: b => { ouvrir(b); lecteur.lire(); }, choisirFichier: () => $('#fichier').click(), sauvegarder: () => sauvegarder(), traduire: b => ouvrirTraduction(b, ouvrir), resumer: b => ouvrirResume(b) });
-chantierResume.presents = id => [livre, travail.livre, chantier.cible].filter(b => b?.id === id);
+const accueil = () => afficherLivres({ ouvrir, ecouter: b => { ouvrir(b); lecteur.lire(); }, choisirFichier: () => $('#fichier').click(), sauvegarder: () => sauvegarder(), traduire: b => ouvrirTraduction(b, ouvrir), resumer: b => ouvrirResume(b), presenter: b => ouvrirFiches(b) });
+chantierLecture.presents = id => [livre, travail.livre, chantier.cible].filter(b => b?.id === id);
 const sauvegarder = () => ouvrirSauvegarde(() => { if (!$('#bibliotheque').hidden) accueil(); });
 async function ajouter(donnees, id = 'livre-' + Date.now()) {
   // Déjà connu ? On retrouve sa progression, ses marque-pages et ses voix.
@@ -3190,7 +3458,7 @@ async function ajouter(donnees, id = 'livre-' + Date.now()) {
   const b = { id, analyse: 3, titre: donnees.titre, auteur: donnees.auteur, langue, region, couverture: donnees.couverture, vu: Date.now(),
     chapitres: donnees.chapitres.map(c => ({ titre: c.titre })), segments, personnages, voix: {}, position: { c: 0, i: 0 } };
   if (connu) {
-    Object.assign(b, { id: connu.id, voix: connu.voix || {}, position: connu.position, resume: connu.resume });
+    Object.assign(b, { id: connu.id, voix: connu.voix || {}, position: connu.position, resume: connu.resume, fiches: connu.fiches });
     for (const p of personnages) p.genre = connu.genres?.[p.nom] || p.genre;
   }
   if (donnees.pdf) { b.pages = donnees.chapitres.map(c => c.pages); await garderPages(b.id); }
@@ -3290,8 +3558,8 @@ $('#jouer').addEventListener('click', () => lecteur.basculer());
 $('#precedent').addEventListener('click', () => lecteur.sauter(-1));
 $('#suivant').addEventListener('click', () => lecteur.sauter(1));
 $('#retour').addEventListener('click', () => { lecteur.arreter(); masquerRetour(); $('#lecture').hidden = true; $('#bibliotheque').hidden = false; scrollTo(0, 0); accueil(); });
-$('#qui-parle').addEventListener('click', () => corriger(livre, lecteur, apres));
-$('#ouvrir-voix').addEventListener('click', () => ouvrirVoix(livre, lecteur, apres, reglagesOuverts, analyser, changerLangue, () => ouvrirTraduction(livre, ouvrir), () => ouvrirResume(livre)));
+$('#qui-parle').addEventListener('click', () => corriger(livre, lecteur, apres, nom => ouvrirFiches(livre, nom)));
+$('#ouvrir-voix').addEventListener('click', () => ouvrirVoix(livre, lecteur, apres, reglagesOuverts, analyser, changerLangue, () => ouvrirTraduction(livre, ouvrir), () => ouvrirResume(livre), () => ouvrirFiches(livre)));
 
 // Un chapitre vient d'être traduit
 chantier.change = b => {

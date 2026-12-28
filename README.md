@@ -7,7 +7,7 @@ L'application tient dans `index.html`. Les deux fichiers `pdf-…` ne servent qu
 1. Décompresse le zip.
 2. Dans ton dépôt GitHub : Add file, Upload files. Envoie les sept fichiers placés à la racine : `index.html`, `sw.js`, `manifest.webmanifest`, `icone-180.png`, `icone-512.png`, `pdf-lecteur.js`, `pdf-moteur.js`. Ils remplacent les anciens. Le dossier `sources` est facultatif.
 3. Attends une ou deux minutes, ferme Conteur complètement, puis rouvre-le.
-4. Dans Réglages, tout en bas, tu dois lire « version 1.7.1 ».
+4. Dans Réglages, tout en bas, tu dois lire « version 1.10 ».
 
 Première installation : Settings, Pages, branche `main`, dossier `/ (root)`, puis ouvre l'adresse dans Safari et choisis Partager, Sur l'écran d'accueil.
 
@@ -15,6 +15,17 @@ N'envoie jamais tes livres ni tes clés dans le dépôt.
 
 ## Langues
 Français, anglais (américain et britannique) et russe ont leurs propres règles de dialogue et de ton. La langue est reconnue d'après le texte ; tu peux la corriger dans Voix, « Langue du livre ». Les autres langues sont lues avec la bonne voix, mais sans règles adaptées.
+
+## Traduire un livre
+Accueil, Options d'un livre, « Traduire » (ou Voix, « Traduire ce livre »). La traduction est un livre à part, lisible dès son premier chapitre, et exportable en ePub depuis ses Options.
+- Azure Traducteur : sur portal.azure.com, crée une ressource « Traducteur » (Translator), niveau F0, puis copie la clé 1 et la région. 2 millions de caractères gratuits par mois. Ce n'est pas la même clé que celle des voix.
+- Groq, OpenRouter, Gemini : mêmes clés que pour l'analyse par IA.
+
+## Résumer un livre
+Accueil, Options d'un livre, « Résumé » (ou Voix, « Résumé sans révélation »). L'IA lit tout le livre, écrit un résumé dans sa langue, puis le relit pour retirer ce qui dévoilerait l'intrigue. Mêmes clés que pour l'analyse par IA. Gemini lit de très longs passages d'un coup ; Groq est plus lent. On peut mettre en pause, reprendre, et changer de service en route.
+
+## Qui est qui
+Accueil, Options d'un livre, « Personnages » (ou Voix, « Fiches des personnages », ou pendant la lecture en touchant le nom affiché au-dessus des commandes). L'IA présente chaque personnage : qui c'est, rôle, caractère, liens. Ce qui lui arrive ensuite reste caché derrière un bouton. Le résumé et les fiches partagent la même lecture du livre : le second est donc bien plus rapide.
 
 ## Analyse par IA (gratuite, facultative)
 Dans un livre : Voix, puis « Analyse par IA ».
